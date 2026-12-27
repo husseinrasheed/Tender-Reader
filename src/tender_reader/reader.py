@@ -258,7 +258,7 @@ class Reader:
             name, "", "ok",
             paged=kind in (InputFormat.XLSX, InputFormat.PPTX),
             pages=[PageRecord(name, n, "text") for n in numbers],
-            blocks=_blocks(converted),
+            blocks=_with_sheet_names(converted) if kind is InputFormat.XLSX else _blocks(converted),
             seconds={"office": time.perf_counter() - started},
         )
 
@@ -366,6 +366,20 @@ def _confidence(converted: ConversionResult, page: int, method: str) -> float | 
         return None
     value = float(scores.ocr_score if method == "ocr" else scores.parse_score)
     return None if math.isnan(value) else round(value, 3)
+
+
+def _with_sheet_names(converted: ConversionResult) -> list[Block]:
+    """Excel content with each sheet's name as its heading."""
+    names = dict(enumerate((sheet.title for sheet in converted.input._backend.workbook.worksheets), start=1))
+    blocks, page = [], 0
+    for block in _blocks(converted):
+        if block.page != page:
+            page = block.page
+            blocks.append(Block("heading", page, names.get(page, f"Sheet {page}"), level=1))
+        if block.kind == "heading":
+            block.level += 1
+        blocks.append(block)
+    return blocks
 
 
 def _mostly_arabic(rows: list[list[str]]) -> bool:

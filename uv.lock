@@ -1614,12 +1614,13 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "docling-slim", extra = ["convert-core", "format-email", "format-html", "format-office", "format-pdf", "models-local"] },
+    { name = "onnxruntime" },
     { name = "opencv-python-headless" },
+    { name = "tokenizers" },
 ]
 
 [package.dev-dependencies]
 compare = [
-    { name = "onnxruntime" },
     { name = "rapidocr" },
 ]
 dev = [
@@ -1633,14 +1634,13 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "docling-slim", extras = ["format-pdf", "format-office", "format-email", "format-html", "models-local", "convert-core"], specifier = "==2.159.2" },
+    { name = "onnxruntime", specifier = "==1.32.0" },
     { name = "opencv-python-headless", specifier = "==5.1.0.95" },
+    { name = "tokenizers", specifier = "==0.23.3" },
 ]
 
 [package.metadata.requires-dev]
-compare = [
-    { name = "onnxruntime", specifier = "==1.32.0" },
-    { name = "rapidocr", specifier = "==3.10.1" },
-]
+compare = [{ name = "rapidocr", specifier = "==3.10.1" }]
 dev = [
     { name = "arabic-reshaper", specifier = "==3.1.0" },
     { name = "pypdf", extras = ["crypto"], specifier = "==7.4.2" },

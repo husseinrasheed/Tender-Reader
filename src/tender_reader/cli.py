@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sys
+import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -25,8 +26,11 @@ def download_models(args: argparse.Namespace) -> int:
         with_form_field_classifier=False,
         with_rapidocr=False,
     )
+    from .models import EMBEDDER, RERANKER, download
     from .ocr import RapidOcr, Tesseract
 
+    download(EMBEDDER)
+    download(RERANKER)
     Tesseract.download()
     if args.rapidocr:
         RapidOcr.download()
@@ -39,6 +43,7 @@ def read(args: argparse.Namespace) -> int:
 
     from transformers.utils import logging as transformers_logging
 
+    from .indexer import tender_files
     from .ocr import ENGINES
     from .reader import Reader, SetupError
 
@@ -47,7 +52,7 @@ def read(args: argparse.Namespace) -> int:
     if not source.exists():
         print(f"{source} does not exist.")
         return 2
-    files = [source] if source.is_file() else sorted(p for p in source.rglob("*") if p.is_file() and not skip(p))
+    files = [source] if source.is_file() else [p for p in tender_files(source) if p.name != "README.md"]
     root = source.parent if source.is_file() else source
     reader = Reader(ENGINES[args.ocr](), threads=args.threads)
     failures = 0
@@ -68,8 +73,78 @@ def read(args: argparse.Namespace) -> int:
     return 0
 
 
-def skip(path: Path) -> bool:
-    return path.name.startswith(("~$", ".")) or path.suffix.lower() in (".tmp", ".crdownload") or path.name == "README.md"
+def index(args: argparse.Namespace) -> int:
+    os.environ["HF_HUB_OFFLINE"] = "1"
+
+    from transformers.utils import logging as transformers_logging
+
+    from .indexer import Indexer
+    from .models import Embedder, ModelsMissing
+    from .reader import Reader, SetupError
+
+    transformers_logging.disable_progress_bar()
+    if not args.folder.is_dir():
+        print(f"{args.folder} is not a folder.")
+        return 2
+    try:
+        indexer = Indexer(Reader(), Embedder())
+        changes = indexer.update(args.folder.resolve(), retry=args.retry, done=lambda r: report(r, False))
+    except (SetupError, ModelsMissing) as error:
+        print(error)
+        return 1
+    print(f"\n{len(changes.read)} read, {changes.unchanged} unchanged, {len(changes.moved)} renamed, {len(changes.removed)} removed")
+    return 0
+
+
+def search(args: argparse.Namespace) -> int:
+    from .models import Embedder, ModelsMissing, Reranker
+    from .search import search as find
+    from .settings import Settings
+    from .store import TenderStore, closest
+
+    store = TenderStore.open(args.tender)
+    if store is None:
+        names = closest(args.tender, TenderStore.all())
+        print(f"No tender is called {args.tender!r}." + (f" Closest: {', '.join(names)}" if names else ""))
+        return 2
+    use = Settings.load().reranker if args.rerank is None else args.rerank
+    try:
+        embedder = Embedder()
+        reranker = Reranker() if use or args.compare else None
+    except ModelsMissing as error:
+        print(error)
+        return 1
+    for title, model in [("off", None), ("on", reranker)] if args.compare else [("on" if use else "off", reranker)]:
+        started = time.perf_counter()
+        hits = find(store, args.question, embedder, model, args.limit)
+        print(f"\n=== reranker {title}, {time.perf_counter() - started:.2f} s ===")
+        for number, hit in enumerate(hits, start=1):
+            place = f"page {hit.page}" if hit.paged else "no page numbers"
+            print(f"\n{number}. {' > '.join([hit.tender, hit.file, *hit.path, place])}")
+            if hit.scanned:
+                print("   Scanned page. Check numbers, dates, prices and product names on the page itself.")
+            print("   " + hit.text.replace("\n", "\n   "))
+        if not hits:
+            print("Nothing found.")
+    store.close()
+    return 0
+
+
+def tenders(_: argparse.Namespace) -> int:
+    from .store import TenderStore
+
+    print("\n".join(TenderStore.all()) or "No tenders yet.")
+    return 0
+
+
+def set_reranker(args: argparse.Namespace) -> int:
+    from .settings import Settings
+
+    settings = Settings.load()
+    settings.reranker = args.state == "on"
+    settings.save()
+    print(f"Reranker is {args.state}.")
+    return 0
 
 
 def report(result, show: bool) -> None:
@@ -103,6 +178,26 @@ def main() -> int:
     command.add_argument("--show", action="store_true", help="print the text as well")
     command.add_argument("--out", type=Path, help="folder for the full result as JSON")
     command.set_defaults(run=read)
+
+    command = commands.add_parser("index", help="prepare one tender folder for search")
+    command.add_argument("folder", type=Path)
+    command.add_argument("--retry", action="store_true", help="also read files that failed before")
+    command.set_defaults(run=index)
+
+    command = commands.add_parser("search", help="search one tender")
+    command.add_argument("tender")
+    command.add_argument("question")
+    command.add_argument("--limit", type=int, choices=range(1, 6), default=3)
+    command.add_argument("--rerank", action=argparse.BooleanOptionalAction, help="overrides the setting")
+    command.add_argument("--compare", action="store_true", help="show results with the reranker off and on")
+    command.set_defaults(run=search)
+
+    command = commands.add_parser("tenders", help="list the prepared tenders")
+    command.set_defaults(run=tenders)
+
+    command = commands.add_parser("reranker", help="switch the reranker on or off")
+    command.add_argument("state", choices=["on", "off"])
+    command.set_defaults(run=set_reranker)
 
     args = parser.parse_args()
     return args.run(args)
