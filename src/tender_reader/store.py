@@ -5,7 +5,7 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 import numpy as np
@@ -55,6 +55,24 @@ class Hit:
 
     def for_models(self) -> str:
         return indexed_text(self.file, self.path, self.page, self.text)
+
+
+@dataclass
+class Record:
+    """A tender's index as the watcher sees it."""
+
+    path: Path
+    name: str
+    folder: str
+    seen: str  # signature of the folder when work on it last began
+    signature: str  # the same, once everything was in the index
+    ready: str
+    gone: str  # the day its folder disappeared
+    version: str
+    embedder: str
+
+    def usable(self, embedder: str) -> bool:
+        return (self.version, self.embedder) == (VERSION, embedder)
 
 
 @dataclass
@@ -137,18 +155,30 @@ class TenderStore:
         return store
 
     @classmethod
-    def all(cls) -> dict[str, Path]:
-        """Tender names and their databases."""
-        found = {}
+    def records(cls) -> list[Record]:
+        """Every index, those of deleted tenders included."""
+        found = []
         for path in sorted(index_dir().glob("*.db")):
             store = cls(path)
             try:
-                found[store.meta("name")] = path
+                meta = dict(store.db.execute("SELECT key, value FROM meta"))
+                if "name" in meta:
+                    found.append(Record(path, **{f.name: meta.get(f.name, "") for f in fields(Record) if f.name != "path"}))
             except sqlite3.DatabaseError:
                 continue  # half-created or damaged; indexing again makes a new one
             finally:
                 store.close()
         return found
+
+    @classmethod
+    def all(cls) -> dict[str, Path]:
+        """Tender names and their databases, without tenders whose folder was deleted."""
+        return {r.name: r.path for r in cls.records() if not r.gone}
+
+    @staticmethod
+    def delete(path: Path) -> None:
+        for file in (path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
+            file.unlink(missing_ok=True)
 
     @classmethod
     def open(cls, name: str) -> "TenderStore | None":
@@ -161,6 +191,33 @@ class TenderStore:
     def meta(self, key: str) -> str:
         row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
         return row[0] if row else ""
+
+    def usable(self, embedder: str) -> bool:
+        return (self.meta("version"), self.meta("embedder")) == (VERSION, embedder)
+
+    def start_over(self, embedder: str) -> None:
+        """Empty the index, but keep the tender's name and what Claude wrote. All or nothing,
+        and in the same file, because Windows does not delete a file that is being searched."""
+        name, notes = self.meta("name"), self.notes()
+        self.db.execute("PRAGMA foreign_keys = OFF")
+        try:
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                for table in ("words", "chunks", "blocks", "pages", "files", "notes", "meta"):
+                    self.db.execute(f"DROP TABLE IF EXISTS {table}")
+                statement = ""
+                for line in _SCHEMA.splitlines():
+                    statement += line + "\n"
+                    if sqlite3.complete_statement(statement):
+                        self.db.execute(statement)
+                        statement = ""
+                self.db.executemany("INSERT INTO meta VALUES (?, ?)", [("version", VERSION), ("name", name), ("embedder", embedder)])
+                self.db.executemany(
+                    "INSERT INTO notes VALUES (?, ?, ?, ?)",
+                    [(k, n.text, n.saved, json.dumps(n.files, ensure_ascii=False)) for k, n in notes.items()],
+                )
+        finally:
+            self.db.execute("PRAGMA foreign_keys = ON")
 
     def set_meta(self, key: str, value: str) -> None:
         with self.db:

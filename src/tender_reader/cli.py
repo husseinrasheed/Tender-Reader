@@ -134,19 +134,56 @@ def service(_: argparse.Namespace) -> int:
     os.environ["HF_HUB_OFFLINE"] = "1"
 
     from .models import Embedder, ModelsMissing, Reranker
+    from .paths import tenders_dir
     from .service import running, serve
     from .settings import Settings
     from .tools import Tools
+    from .watcher import Watcher
 
     if running():
         print("Tender Reader is already running.")
         return 0
+    settings = Settings.load()
     try:
-        tools = Tools(Embedder(), Reranker() if Settings.load().reranker else None)
+        embedder = Embedder()
+        reranker = Reranker() if settings.reranker else None
     except ModelsMissing as error:
         print(error)
         return 1
-    serve(tools)
+
+    def indexer():
+        from transformers.utils import logging as transformers_logging
+
+        from .indexer import Indexer
+        from .reader import Reader
+
+        transformers_logging.disable_progress_bar()
+        return Indexer(Reader(), embedder)
+
+    folder = tenders_dir()
+    if not settings.tenders_folder and folder.parent.is_dir():
+        folder.mkdir(exist_ok=True)
+    print(f"Watching {folder}")
+    watcher = Watcher(indexer, embedder.name, lambda text: print(f"{time.strftime('%H:%M')} {text}", flush=True))
+    serve(Tools(embedder, reranker, lambda: watcher.pending), watcher)
+    return 0
+
+
+def folder(args: argparse.Namespace) -> int:
+    from .paths import tenders_dir
+    from .settings import Settings
+
+    settings = Settings.load()
+    if args.desktop:
+        settings.tenders_folder = ""
+    elif args.path:
+        if not args.path.is_dir():
+            print(f"{args.path} is not a folder.")
+            return 2
+        settings.tenders_folder = str(args.path.resolve())
+    if args.path or args.desktop:
+        settings.save()
+    print(f"Tenders folder: {tenders_dir()}")
     return 0
 
 
@@ -212,8 +249,13 @@ def main() -> int:
     command.add_argument("--compare", action="store_true", help="show results with the reranker off and on")
     command.set_defaults(run=search)
 
-    command = commands.add_parser("service", help="answer Claude, until stopped")
+    command = commands.add_parser("service", help="watch the Tenders folder and answer Claude, until stopped")
     command.set_defaults(run=service)
+
+    command = commands.add_parser("folder", help="show or change the Tenders folder")
+    command.add_argument("path", type=Path, nargs="?")
+    command.add_argument("--desktop", action="store_true", help="go back to Tenders on the Desktop")
+    command.set_defaults(run=folder)
 
     command = commands.add_parser("tenders", help="list the prepared tenders")
     command.set_defaults(run=tenders)

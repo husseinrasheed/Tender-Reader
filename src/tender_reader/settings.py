@@ -1,6 +1,7 @@
 """User settings, kept as JSON in Tender Reader's own data folder."""
 
 import json
+import os
 from dataclasses import asdict, dataclass, fields
 
 from .paths import data_dir
@@ -9,6 +10,7 @@ from .paths import data_dir
 @dataclass
 class Settings:
     reranker: bool = True
+    tenders_folder: str = ""  # empty means Tenders on the Desktop
 
     @classmethod
     def load(cls) -> "Settings":
@@ -21,4 +23,7 @@ class Settings:
 
     def save(self) -> None:
         data_dir().mkdir(parents=True, exist_ok=True)
-        (data_dir() / "settings.json").write_text(json.dumps(asdict(self), indent=1), encoding="utf-8")
+        target = data_dir() / "settings.json"
+        fresh = target.with_suffix(".tmp")  # the running service must never see half a file
+        fresh.write_text(json.dumps(asdict(self), indent=1, ensure_ascii=False), encoding="utf-8")
+        os.replace(fresh, target)

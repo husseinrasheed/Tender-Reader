@@ -4,7 +4,7 @@ import base64
 import io
 import re
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
@@ -37,24 +37,39 @@ class Tools:
         "list_tenders", "tender_overview", "search_tender", "read_section", "view_page", "save_summary", "save_requirements",
     )
 
-    def __init__(self, embedder: Embedder, reranker: Reranker | None = None):
+    def __init__(self, embedder: Embedder, reranker: Reranker | None = None, pending: Callable[[], Iterable[str]] = tuple):
+        self._pending = pending  # tenders with changes that are not in the index yet
         self.embedder = embedder
         self._reranker = reranker
         self._searching = threading.Lock()  # one at a time: two at once are slower for both
 
     def list_tenders(self) -> str:
-        lines = []
-        for name in TenderStore.all():
-            with _opened(name) as store:
-                lines.append(f"- {name}: {'ready to search' if store.meta('ready') else 'being prepared'}")
+        pending, lines = set(self._pending()), []
+        records = {r.name: r for r in TenderStore.records() if not r.gone}
+        for name in sorted(records | dict.fromkeys(pending)):
+            if name in records and records[name].ready:
+                status = "ready to search, new changes are being read" if name in pending else "ready to search"
+            else:
+                status = "being prepared"
+            lines.append(f"- {name}: {status}")
         return "\n".join(lines) or "No tenders yet. Each folder inside the Tenders folder becomes one tender."
 
+    def _open(self, tender: str) -> "_opened":
+        return _opened(tender, self._pending())
+
+    def _unfinished(self, store: TenderStore) -> str:
+        if not store.meta("ready"):
+            return "Still being prepared, so files may be missing."
+        if store.meta("name") in self._pending():
+            return "Files in this tender changed just now. The changes are not included yet."
+        return ""
+
     def tender_overview(self, tender: str) -> str:
-        with _opened(tender) as store:
+        with self._open(tender) as store:
             name, notes = store.meta("name"), store.notes()
             top = [f"Tender: {name}"]
-            if not store.meta("ready"):
-                top.append("Still being prepared, so files may be missing.")
+            if unfinished := self._unfinished(store):
+                top.append(unfinished)
             if "requirements" in notes:
                 top.append(f'Requirements were saved {notes["requirements"].saved}. Read them with '
                            f'read_section(file="{SAVED_REQUIREMENTS}", heading="").')
@@ -77,14 +92,14 @@ class Tools:
         if not query.strip():
             raise ToolProblem("The query is empty.")
         limit = min(max(int(limit), 1), 5)
-        with _opened(tender) as store:
+        with self._open(tender) as store:
             with self._searching:
                 hits = search(store, query, self.embedder, self._active_reranker(), limit)
-            ready = store.meta("ready")
+            unfinished = self._unfinished(store)
         if not hits:
-            return "Nothing found." + ("" if ready else " The tender is still being prepared.")
+            return f"Nothing found. {unfinished}".strip()
         heads = [_hit_head(number, hit) for number, hit in enumerate(hits, start=1)]
-        note = "" if ready else "The tender is still being prepared, so results may be missing.\n\n"
+        note = f"{unfinished}\n\n" if unfinished else ""
         fixed = sum(estimate(h) + estimate(_document("")) + 4 for h in heads) + estimate(note)
         rooms = _share([estimate(_inert(h.text)) for h in hits], SEARCH[limit] - fixed)
         return note + "\n\n".join(
@@ -93,7 +108,7 @@ class Tools:
         )
 
     def read_section(self, tender: str, file: str, heading: str, part: int = 1) -> str:
-        with _opened(tender) as store:
+        with self._open(tender) as store:
             name = store.meta("name")
             if normalise(file).strip() == normalise(SAVED_REQUIREMENTS):
                 note = store.notes().get("requirements")
@@ -119,7 +134,7 @@ class Tools:
         return "\n".join(head) + "\n" + _document(parts[part - 1])
 
     def view_page(self, tender: str, file: str, page: int) -> dict[str, str]:
-        with _opened(tender) as store:
+        with self._open(tender) as store:
             file = _file(store, file)
             path = Path(store.meta("folder")) / file
         suffix = path.suffix.lower()
@@ -135,10 +150,21 @@ class Tools:
         return {"image": base64.b64encode(image).decode(), "type": kind, "text": f"{file}, {place(int(page), True)}"}
 
     def save_summary(self, tender: str, text: str) -> str:
-        return _save(tender, "summary", text, SUMMARY)
+        return self._save(tender, "summary", text, SUMMARY)
 
     def save_requirements(self, tender: str, text: str) -> str:
-        return _save(tender, "requirements", text, REQUIREMENTS)
+        return self._save(tender, "requirements", text, REQUIREMENTS)
+
+    def _save(self, tender: str, kind: str, text: str, limit: int) -> str:
+        text = text.strip()
+        if not text:
+            raise ToolProblem("The text is empty.")
+        if (size := estimate(text)) > limit:
+            raise ToolProblem(f"Too long: about {size} tokens and the limit is {limit}. Shorten it and save again.")
+        with self._open(tender) as store:
+            replaced = kind in store.notes()
+            store.save_note(kind, Note(text, datetime.now().strftime("%Y-%m-%d %H:%M"), store.files()))
+            return f"Saved the {kind} of {store.meta('name')}{', replacing the earlier one' if replaced else ''}."
 
     def _active_reranker(self) -> Reranker | None:
         if not Settings.load().reranker:
@@ -154,9 +180,11 @@ class Tools:
 class _opened:
     """The one tender with this name. Never a guess: a wrong name gets the closest ones."""
 
-    def __init__(self, tender: str):
+    def __init__(self, tender: str, pending: Iterable[str] = ()):
         tenders = TenderStore.all()
         same = [n for n in tenders if n == tender] or [n for n in tenders if normalise(n).strip() == normalise(tender).strip()]
+        if not same and tender in pending:
+            raise ToolProblem(f"{tender} was found but is not prepared yet. Try again in a few minutes.")
         if len(same) != 1:
             names = same or closest(tender, tenders)
             hint = f"Closest names: {', '.join(names)}." if names else "Call list_tenders for the names."
@@ -327,18 +355,6 @@ def _changes(store: TenderStore, note: Note, what: str) -> list[str]:
     if gone:
         lines.append(f"Removed since the {what}: {', '.join(gone)}")
     return lines
-
-
-def _save(tender: str, kind: str, text: str, limit: int) -> str:
-    text = text.strip()
-    if not text:
-        raise ToolProblem("The text is empty.")
-    if (size := estimate(text)) > limit:
-        raise ToolProblem(f"Too long: about {size} tokens and the limit is {limit}. Shorten it and save again.")
-    with _opened(tender) as store:
-        replaced = kind in store.notes()
-        store.save_note(kind, Note(text, datetime.now().strftime("%Y-%m-%d %H:%M"), store.files()))
-        return f"Saved the {kind} of {store.meta('name')}{', replacing the earlier one' if replaced else ''}."
 
 
 # ---- pages as pictures -----------------------------------------------------

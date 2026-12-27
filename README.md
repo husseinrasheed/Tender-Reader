@@ -1,8 +1,8 @@
 # Tender Reader
 
 Prepares tender documents on your own laptop so Claude can search them without
-reading whole files. Work in progress: steps 1 to 3 of 8: the reader, search and
-the connection to Claude.
+reading whole files. Work in progress: steps 1 to 4 of 8: the reader, search, the
+connection to Claude and the folder watcher.
 
 ## Try the reader
 
@@ -28,13 +28,27 @@ uv run tender-reader search NEPCO "What is the bid bond?" --compare   # reranker
 uv run tender-reader reranker off                                    # the setting, on by default
 ```
 
-## Connect Claude
-
-Start the service and keep its window open. It answers only this computer.
+## Run it
 
 ```
 uv run tender-reader service
 ```
+
+Keep the window open. The service answers only this computer, and it watches
+`Tenders` on your Desktop. Put each tender in a folder of its own there. Work
+starts 30 seconds after the last change. Files you add, change, rename or delete
+later are followed too.
+
+A deleted tender disappears from Claude at once. Its index and saved summary are
+kept for 30 days, in case the folder comes back.
+
+```
+uv run tender-reader folder                      # show the watched folder
+uv run tender-reader folder "D:\Work\Tenders"    # watch another one
+uv run tender-reader folder --desktop            # back to the Desktop
+```
+
+## Connect Claude
 
 **Claude Desktop:** make the extension, then open the file it names (or drag it
 into Settings > Extensions). The first start downloads its small Python package.

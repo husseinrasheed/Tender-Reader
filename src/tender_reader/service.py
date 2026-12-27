@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .paths import data_dir
 from .tools import ToolProblem, Tools
+from .watcher import Watcher
 
 log = logging.getLogger(__name__)
 LARGEST_REQUEST = 1_000_000  # bytes
@@ -109,7 +110,7 @@ def running() -> bool:
         return False
 
 
-def serve(tools: Tools) -> None:
+def serve(tools: Tools, watcher: Watcher) -> None:
     """Runs until Ctrl+C or a request to stop."""
     service = Service(tools)
 
@@ -119,6 +120,7 @@ def serve(tools: Tools) -> None:
     signal.signal(signal.SIGTERM, stop)
     service.announce()
     print("Tender Reader is running. Keep this window open. Ctrl+C stops it.", flush=True)
+    watcher.start()
     try:
         service.serve_forever()
     except KeyboardInterrupt:
@@ -126,3 +128,4 @@ def serve(tools: Tools) -> None:
     finally:
         service.withdraw()
         service.server_close()
+        watcher.stop()

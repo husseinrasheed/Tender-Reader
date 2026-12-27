@@ -26,6 +26,7 @@ from docling.document_converter import (
     EmailFormatOption,
     PdfFormatOption,
 )
+from docling.utils.locks import pypdfium2_lock
 from docling_core.types.doc import DocItemLabel, ListItem, SectionHeaderItem, TableItem, TextItem
 from PIL import Image, ImageOps, ImageSequence
 
@@ -159,7 +160,7 @@ class Reader:
     def _open_pdf(path: Path | bytes) -> int:
         """Page count, or a clear reason when the PDF does not open."""
         try:
-            with pdfium.PdfDocument(path) as doc:
+            with pypdfium2_lock, pdfium.PdfDocument(path) as doc:
                 pages = len(doc)
         except pdfium.PdfiumError as error:
             if "password" in str(error).lower():
@@ -329,15 +330,16 @@ def _image_as_pdf(path: Path) -> bytes:
                 dpi = max(frame.size) / A4_INCHES
             sizes.append(dpi)
             pages.append(ImageOps.exif_transpose(frame).convert("RGB"))
-    writer = pdfium.PdfDocument.new()
-    for page, dpi in zip(pages, sizes, strict=True):
-        single = io.BytesIO()
-        page.save(single, "PDF", resolution=dpi, quality=95)
-        with pdfium.PdfDocument(single.getvalue()) as source:
-            writer.import_pages(source)
     target = io.BytesIO()
-    writer.save(target)
-    writer.close()
+    with pypdfium2_lock:  # PDFium allows one user at a time, and view_page may be another
+        writer = pdfium.PdfDocument.new()
+        for page, dpi in zip(pages, sizes, strict=True):
+            single = io.BytesIO()
+            page.save(single, "PDF", resolution=dpi, quality=95)
+            with pdfium.PdfDocument(single.getvalue()) as source:
+                writer.import_pages(source)
+        writer.save(target)
+        writer.close()
     return target.getvalue()
 
 
