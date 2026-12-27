@@ -87,6 +87,9 @@ class Reader:
         self.threads = threads
         self.models = models or models_dir()
         self._converters: dict[str, DocumentConverter] = {}
+        self._plans: dict[Path, tuple[tuple[int, int], list[PagePlan]]] = {}
+        # Called with text, ocr or office, the number of pages or files, and the seconds they took.
+        self.measured: Callable[[str, int, float], None] = lambda kind, units, seconds: None
 
     # ---- public -----------------------------------------------------------
 
@@ -118,6 +121,21 @@ class Reader:
             progress(name, total, total)
         return result
 
+    def plan(self, path: Path) -> dict[str, int]:
+        """How many pages need what, without reading them. Empty for a file that will fail."""
+        try:
+            kind = self._check(path)
+            if kind is InputFormat.PDF:
+                plans = self._plan_pages(path, self._open_pdf(path))
+                self._plans[path] = (_stamp(path), plans)
+                return {method: sum(p.method == method for p in plans) for method in ("text", "ocr")}
+            if kind is InputFormat.IMAGE:
+                with Image.open(path) as image:
+                    return {"ocr": getattr(image, "n_frames", 1)}
+            return {"office": 1}
+        except Exception:
+            return {}  # reading it gives the reason
+
     # ---- checks before Docling --------------------------------------------
 
     @staticmethod
@@ -141,16 +159,21 @@ class Reader:
     def _read_pdf(self, path: Path, name: str, progress: Progress | None) -> FileResult:
         started = time.perf_counter()
         total = self._open_pdf(path)
-        plans = self._plan_pages(path, total)
+        stamp, plans = self._plans.pop(path, (None, []))
+        if stamp != _stamp(path):
+            plans = self._plan_pages(path, total)
         result = FileResult(name, "", "ok", seconds={"check": time.perf_counter() - started})
         done = 0
         for method, pages in _batches(plans):
             if method == "empty":
                 result.pages += [PageRecord(name, p.page, "empty", note=p.note) for p in pages]
             else:
+                self._converter(method)  # loading it is no measure of reading speed
                 started = time.perf_counter()
                 self._convert_pages(path, name, method, pages, result)
-                result.seconds[method] = result.seconds.get(method, 0) + time.perf_counter() - started
+                spent = time.perf_counter() - started
+                result.seconds[method] = result.seconds.get(method, 0) + spent
+                self.measured(method, len(pages), spent)
             done += len(pages)
             if progress:
                 progress(name, done, total)
@@ -239,20 +262,26 @@ class Reader:
     # ---- other formats ----------------------------------------------------
 
     def _read_image(self, path: Path, name: str, progress: Progress | None) -> FileResult:
-        started = time.perf_counter()
+        self._converter("ocr")
         pdf = _image_as_pdf(path)
         result = FileResult(name, "", "ok")
         total = self._open_pdf(pdf)
         for page in range(1, total + 1):
+            started = time.perf_counter()
             self._convert_pages(pdf, name, "ocr", [PagePlan(page, "ocr", "image file")], result)
+            spent = time.perf_counter() - started
+            result.seconds["ocr"] = result.seconds.get("ocr", 0) + spent
+            self.measured("ocr", 1, spent)
             if progress:
                 progress(name, page, total)
-        result.seconds["ocr"] = time.perf_counter() - started
         return _with_status(result)
 
     def _read_office(self, path: Path, name: str, kind: InputFormat) -> FileResult:
+        converter = self._converter("office")
         started = time.perf_counter()
-        converted = self._converter("office").convert(path)
+        converted = converter.convert(path)
+        spent = time.perf_counter() - started
+        self.measured("office", 1, spent)
         # Sheets and slides count as pages. Word files and emails have no pages.
         numbers = sorted(converted.document.pages) or [1]
         return FileResult(
@@ -260,7 +289,7 @@ class Reader:
             paged=kind in (InputFormat.XLSX, InputFormat.PPTX),
             pages=[PageRecord(name, n, "text") for n in numbers],
             blocks=_with_sheet_names(converted) if kind is InputFormat.XLSX else _blocks(converted),
-            seconds={"office": time.perf_counter() - started},
+            seconds={"office": spent},
         )
 
     # ---- Docling set-up ---------------------------------------------------
@@ -304,6 +333,11 @@ class Reader:
         if with_ocr:
             options.ocr_options = self.ocr.options()
         return options
+
+
+def _stamp(path: Path) -> tuple[int, int]:
+    info = path.stat()
+    return info.st_size, info.st_mtime_ns
 
 
 def _with_status(result: FileResult) -> FileResult:

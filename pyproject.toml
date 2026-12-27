@@ -8,12 +8,16 @@ dependencies = [
     "docling-slim[format-pdf,format-office,format-email,format-html,models-local,convert-core]==2.159.2",
     "onnxruntime==1.32.0",
     "opencv-python-headless==5.1.0.95",
+    "pystray==0.19.5 ; sys_platform == 'win32'",
     "tokenizers==0.23.3",
     "truststore==0.10.5",
 ]
 
 [project.scripts]
 tender-reader = "tender_reader.cli:main"
+
+[project.gui-scripts]
+tender-reader-window = "tender_reader.window:main"
 
 [dependency-groups]
 compare = [

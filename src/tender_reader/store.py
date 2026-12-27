@@ -5,7 +5,7 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import numpy as np
@@ -70,6 +70,7 @@ class Record:
     gone: str  # the day its folder disappeared
     version: str
     embedder: str
+    failed: list[tuple[str, str]] = field(default_factory=list)  # file and reason
 
     def usable(self, embedder: str) -> bool:
         return (self.version, self.embedder) == (VERSION, embedder)
@@ -163,7 +164,9 @@ class TenderStore:
             try:
                 meta = dict(store.db.execute("SELECT key, value FROM meta"))
                 if "name" in meta:
-                    found.append(Record(path, **{f.name: meta.get(f.name, "") for f in fields(Record) if f.name != "path"}))
+                    known = {f.name: meta.get(f.name, "") for f in fields(Record) if f.name not in ("path", "failed")}
+                    failed = store.db.execute("SELECT path, reason FROM files WHERE status != 'ok' ORDER BY path").fetchall()
+                    found.append(Record(path, **known, failed=failed))
             except sqlite3.DatabaseError:
                 continue  # half-created or damaged; indexing again makes a new one
             finally:

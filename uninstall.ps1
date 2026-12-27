@@ -51,7 +51,7 @@ try {
         for ($i = 0; $i -lt 20 -and (Test-Path (Join-Path $Data 'tesseract\tesseract.exe')); $i++) { Start-Sleep -Seconds 1 }
         Remove-Own (Join-Path $Data 'tesseract')
     }
-    foreach ($name in 'models', 'tessdata', 'service.json') { Remove-Own (Join-Path $Data $name) }
+    foreach ($name in 'models', 'tessdata', 'service.json', 'service.log', 'window-hidden-once', 'speeds.json') { Remove-Own (Join-Path $Data $name) }
     if ($DeleteIndex) { foreach ($name in 'index', 'settings.json') { Remove-Own (Join-Path $Data $name) } }
     if ((Test-Path $Data) -and -not (Get-ChildItem $Data -Force)) { Remove-Item $Data }
     Remove-Own (Join-Path ([Environment]::GetFolderPath('Programs')) 'Tender Reader.lnk')

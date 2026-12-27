@@ -12,7 +12,7 @@ cat > "$W/uv" <<X
 #!/bin/bash
 "$(command -v uv)" "\$@" || exit 1
 while [ \$# -gt 0 ]; do [ "\$1" = --directory ] && D=\$2; shift; done
-[ -n "\${D:-}" ] && { cd "\$D/.venv"; ln -sfn bin Scripts; for n in python tender-reader; do [ -e bin/\$n ] && ln -sf \$n bin/\$n.exe; done; }; exit 0
+[ -n "\${D:-}" ] && { cd "\$D/.venv"; ln -sfn bin Scripts; for n in python tender-reader tender-reader-window; do [ -e bin/\$n ] && ln -sf \$n bin/\$n.exe; done; }; exit 0
 X
 chmod +x "$W/uv"
 (cd "$REPO" && cp -r install.ps1 uninstall.ps1 pyproject.toml uv.lock README.md src scripts connector "$W/source/"); rm -rf "$W/source/connector/.venv"
@@ -36,10 +36,10 @@ echo "== first installation, 8 GB laptop, with Ollama"
 # The unpacked Tesseract is a Windows program, so the fake one hands over to this computer's.
 export REAL_TESSERACT=$(command -v tesseract)
 FAKE_MEMORY_GB=8 run "$H" "$W/source/install.ps1" y > "$W/first.txt" 2>&1; code=$?
-ok "succeeds, with the self-check" '[ $code = 0 ] && [ $(grep -c "^OK " "$W/first.txt") = 3 ]'
+ok "succeeds, with the self-check" '[ $code = 0 ] && [ $(grep -c "^OK " "$W/first.txt") = 4 ]'
 ok "Tesseract: silent, this user only, no admin question" 'grep -q "RUN tesseract-setup.exe /S /CurrentUser /D=.*/TenderReader/tesseract \[RunAsInvoker\]" "$H/log.txt"'
 ok "small model on 8 GB" 'grep -q "OLLAMA pull qwen3.5:2b" "$H/log.txt" && grep -q "qwen3.5:2b" "$D/settings.json"'
-ok "shortcut" 'grep -q "tender-reader.exe\" service" "$H/Public/Tender Reader.lnk"'
+ok "shortcut" 'grep -q "tender-reader-window.exe\"" "$H/Public/Tender Reader.lnk"'
 ok "extension for Claude Desktop" '[ -s "$A/app/dist/tender-reader.mcpb" ]'
 ok "no temporary files left" '! ls -d /tmp/TenderReader-* >/dev/null 2>&1'
 

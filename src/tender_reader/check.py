@@ -19,6 +19,21 @@ def _programs() -> str:
     return f"torch {torch.__version__}, onnxruntime {onnxruntime.__version__}, opencv {cv2.__version__}"
 
 
+def _window() -> str:
+    import os
+    import tkinter
+
+    if os.name != "nt":
+        return f"Tcl {tkinter.Tcl().eval('info patchlevel')}"
+    import pystray  # noqa: F401
+
+    root = tkinter.Tk()
+    root.withdraw()
+    version = root.tk.call("info", "patchlevel")
+    root.destroy()
+    return f"Tk {version}"
+
+
 def _reading() -> str:
     from transformers.utils import logging as transformers_logging
 
@@ -43,6 +58,9 @@ def _search() -> str:
     from .search import search
 
     class NoReader:
+        def plan(self, path):
+            return {"text": 2}
+
         def read(self, path, name, progress=None):
             blocks = [Block("text", 1, "يقدم المتنافس ضماناً ابتدائياً بنسبة 2%"), Block("text", 2, "The pump room is in the basement")]
             return FileResult(name, "x", "ok", blocks=blocks)
@@ -68,7 +86,7 @@ def _search() -> str:
     return f"question answered in {spent:.1f} seconds"
 
 
-CHECKS: tuple[tuple[str, Callable[[], str]], ...] = (("Programs", _programs), ("Reading and OCR", _reading), ("Search", _search))
+CHECKS: tuple[tuple[str, Callable[[], str]], ...] = (("Programs", _programs), ("Window", _window), ("Reading and OCR", _reading), ("Search", _search))
 
 
 def run(say: Callable[[str], None] = print) -> bool:

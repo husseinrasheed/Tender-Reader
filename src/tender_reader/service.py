@@ -8,29 +8,74 @@ import secrets
 import signal
 import socketserver
 import threading
-import urllib.request
+import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
-from .paths import data_dir
+from .client import address_file
 from .tools import ToolProblem, Tools
 from .watcher import Watcher
 
 log = logging.getLogger(__name__)
 LARGEST_REQUEST = 1_000_000  # bytes
+WINDOW_ALIVE = 6  # seconds; an open window asks at least every 2
 
 
-def address_file() -> Path:
-    """Where the connector finds the port and the token. New for every start."""
-    return data_dir() / "service.json"
+class Control:
+    """What the window asks for. Not offered to Claude."""
+
+    names = ("status", "pause", "retry", "show")
+
+    def __init__(self, watcher: Watcher):
+        self._watcher = watcher
+        self._messages: deque[tuple[int, str]] = deque(maxlen=50)
+        self._last = 0
+        self._shows = 0
+        self._window_seen = float("-inf")
+        self._stopping = threading.Event()
+        self._told = threading.Event()
+
+    def message(self, text: str) -> None:
+        self._last += 1
+        self._messages.append((self._last, text))
+
+    def status(self, since: int = 0) -> dict:
+        self._window_seen = time.monotonic()
+        if self._stopping.is_set():
+            self._told.set()
+        return {
+            **self._watcher.status(), "stopping": self._stopping.is_set(), "shows": self._shows, "last": self._last,
+            "messages": [text for number, text in list(self._messages) if number > since],
+        }
+
+    def pause(self, on: bool) -> dict:
+        self._watcher.pause(bool(on))
+        return {}
+
+    def retry(self, tender: str) -> dict:
+        self._watcher.retry(tender)
+        return {}
+
+    def show(self) -> dict:
+        """A second start of the window brings the first one to the front."""
+        open_ = time.monotonic() - self._window_seen < WINDOW_ALIVE
+        self._shows += open_
+        return {"window": open_}
+
+    def goodbye(self) -> None:
+        """Give an open window the time to see that it should close too."""
+        self._stopping.set()
+        if time.monotonic() - self._window_seen < WINDOW_ALIVE:
+            self._told.wait(WINDOW_ALIVE)
 
 
 class Service(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False  # on Windows it would let another program take over the port
 
-    def __init__(self, tools: Tools):
+    def __init__(self, tools: Tools, control: "Control | None" = None):
         self.tools = tools
+        self.control = control
         self.token = secrets.token_urlsafe(32)
         super().__init__(("127.0.0.1", 0), _Handler)  # any free port
 
@@ -38,6 +83,11 @@ class Service(ThreadingHTTPServer):
         # The standard version looks up the computer's name on the network.
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
+
+    def end(self) -> None:
+        if self.control:
+            self.control.goodbye()
+        self.shutdown()
 
     def announce(self) -> None:
         path = address_file()
@@ -83,8 +133,14 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply(200, {"text": "Tender Reader"})
         if tool == "stop":
             self._reply(200, {"text": "Stopping"})
-            threading.Thread(target=self.server.shutdown).start()  # from this thread it would wait for itself
+            threading.Thread(target=self.server.end).start()  # from this thread it would wait for itself
             return None
+        if self.server.control and tool in Control.names:
+            try:
+                return self._reply(200, getattr(self.server.control, tool)(**arguments))
+            except Exception:
+                log.exception("%s failed", tool)
+                return self._reply(500, {"error": "Tender Reader had an unexpected problem."})
         if tool not in Tools.names:
             return self._reply(404, {"error": "Unknown tool."})
         try:
@@ -98,48 +154,29 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _reply(self, status: int, body: dict) -> None:
         data = json.dumps(body, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except ConnectionError:
+            pass  # whoever asked did not wait for the answer
 
     def log_message(self, *_) -> None:
         """Questions about tenders are not written to a log."""
 
 
-def _ask(tool: str) -> str:
-    """Speak to the running service. Empty when there is none."""
-    try:
-        address = json.loads(address_file().read_text(encoding="utf-8"))
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{address['port']}/", json.dumps({"tool": tool}).encode(), {"Authorization": f"Bearer {address['token']}"}
-        )
-        # Company proxies must never see this.
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3) as reply:
-            return json.load(reply)["text"]
-    except (OSError, ValueError, KeyError):
-        return ""
-
-
-def running() -> bool:
-    return _ask("ping") == "Tender Reader"
-
-
-def stop() -> bool:
-    return bool(_ask("stop"))
-
-
-def serve(tools: Tools, watcher: Watcher) -> None:
+def serve(tools: Tools, watcher: Watcher, control: Control) -> None:
     """Runs until Ctrl+C or a request to stop."""
-    service = Service(tools)
+    service = Service(tools, control)
 
     def stop(*_) -> None:
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, stop)
     service.announce()
-    print("Tender Reader is running. Keep this window open. Ctrl+C stops it.", flush=True)
+    print("Tender Reader is running. Ctrl+C stops it.", flush=True)
     watcher.start()
     try:
         service.serve_forever()
@@ -149,3 +186,18 @@ def serve(tools: Tools, watcher: Watcher) -> None:
         service.withdraw()
         service.server_close()
         watcher.stop()
+
+
+def step_back() -> None:
+    """Let every other program go first. Tesseract, started from here, inherits it."""
+    if os.name != "nt":
+        os.nice(10)
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    if not kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), 0x4000):  # BELOW_NORMAL_PRIORITY_CLASS
+        log.warning("Low priority was refused (error %d)", ctypes.get_last_error())

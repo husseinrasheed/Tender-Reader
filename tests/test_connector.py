@@ -10,8 +10,10 @@ import server as connector
 from conftest import FakeEmbedder
 from mcp import Client
 
+from tender_reader import client as client_module
 from tender_reader import service as service_module
-from tender_reader.service import Service, running
+from tender_reader.client import running
+from tender_reader.service import Service
 from tender_reader.settings import Settings
 from tender_reader.tools import SCAN_WARNING, Tools
 
@@ -135,10 +137,10 @@ def test_only_this_computer_and_only_with_the_token(service):
 
 
 def test_stop_command(service):
-    assert service_module.stop()
+    assert client_module.stop()
     for _ in range(50):
         if not running():
             break
         time.sleep(0.1)
     service.server_close()
-    assert not running() and not service_module.stop()
+    assert not running() and not client_module.stop()

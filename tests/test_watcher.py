@@ -25,6 +25,9 @@ class TextReader:
         self.seen = []
         self.during = lambda path: None
 
+    def plan(self, path):
+        return {"text": 1}
+
     def read(self, path, name=None, progress=None):
         self.seen.append(name)
         self.during(path)
@@ -395,3 +398,80 @@ def test_folder_setting(monkeypatch, tmp_path):
     assert paths.tenders_dir() == tmp_path / "OneDrive" / "Desktop" / "Tenders"
     Settings(tenders_folder=str(tmp_path / "عطاءات")).save()
     assert paths.tenders_dir() == tmp_path / "عطاءات"
+
+
+def test_status_tells_each_stage(world):
+    def state():
+        return {t["name"]: t["state"] for t in world.watcher.status()["tenders"]}
+
+    (world.root / "Empty").mkdir()
+    world.put("A/a.txt", "one")
+    world.put("B/b.txt", "two")
+    world.watcher.tick()
+    assert state() == {"A": "copying", "B": "copying"}
+    seen = {}
+    world.reader.during = lambda path: seen.update({path.name: (state(), world.watcher.status()["tenders"][0])})
+    world.settle()
+    assert seen["a.txt"][0] == {"A": "reading", "B": "queued"}
+    assert (seen["a.txt"][1]["file"], seen["a.txt"][1]["page"], seen["a.txt"][1]["pages"]) == ("a.txt", 1, 1)
+    world.settle()
+    assert state() == {"A": "done", "B": "done"}
+    assert all(t["ready"] for t in world.watcher.status()["tenders"])
+
+
+def test_pause_holds_new_work_and_search_goes_on(world):
+    world.put("A/a.txt", "bond one")
+    world.settle()
+    world.watcher.pause(True)
+    world.put("B/b.txt", "two")
+    world.read()
+    world.settle()
+    assert not world.read()
+    assert world.watcher.status()["paused"]
+    assert "bond one" in world.tools.search_tender("A", "bond")
+    world.watcher.pause(False)
+    world.watcher.tick()
+    assert world.read() == ["b.txt"]
+
+
+def test_pause_in_the_middle_of_a_tender(world):
+    world.put("A/a.txt", "one")
+    world.put("A/b.txt", "two")
+    reached = threading.Event()
+    world.reader.during = lambda path: (world.watcher.pause(True), reached.set())
+    world.watcher.tick()
+    world.now += SETTLED
+    work = threading.Thread(target=world.watcher.tick)
+    work.start()
+    assert reached.wait(5)
+    work.join(1)
+    assert work.is_alive() and len(world.reader.seen) == 1
+    world.reader.during = lambda path: None
+    world.watcher.pause(False)
+    work.join(5)
+    assert not work.is_alive() and world.read() == ["a.txt", "b.txt"]
+
+
+def test_retry_reads_only_the_failed_files_again(world, monkeypatch):
+    world.put("A/a.txt", "one")
+    world.put("A/locked.txt", "secret")
+    real, open_ = world.reader.read, []
+
+    def read(path, name=None, progress=None):
+        result = real(path, name, progress)
+        return result if open_ or name != "locked.txt" else FileResult(name, result.sha256, "failed", "The file is password-protected.")
+
+    monkeypatch.setattr(world.reader, "read", read)
+    world.settle()
+    assert world.watcher.status()["tenders"][0]["failed"] == [("locked.txt", "The file is password-protected.")]
+    world.read()
+    world.wait(300)
+    assert not world.read()
+    open_.append(True)
+    world.watcher.retry("A")
+    world.watcher.retry("No such tender")
+    world.watcher.tick()
+    assert world.read() == ["locked.txt"]
+    assert world.watcher.status()["tenders"][0]["failed"] == []
+    world.wait(60)
+    assert not world.read()

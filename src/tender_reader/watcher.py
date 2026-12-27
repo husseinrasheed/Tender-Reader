@@ -13,6 +13,7 @@ from pathlib import Path
 from .files import Listing, root_content, signature
 from .indexer import Changes, Indexer
 from .paths import tenders_dir
+from .progress import Speeds, Work
 from .reader import SetupError, sha256
 from .store import Record, TenderStore
 
@@ -45,6 +46,10 @@ class Watcher:
         self._told: set[str] = set()
         self._current = ""
         self._looked = float("-inf")
+        self._pause = threading.Event()
+        self._again: set[str] = set()  # tenders whose failed files the user wants tried again
+        self._records: dict[str, Record] = {}
+        self._work: Work | None = None
         self.pending: frozenset[str] = frozenset()  # tenders with changes that are not in the index yet
 
     # ---- running ----------------------------------------------------------
@@ -71,13 +76,46 @@ class Watcher:
     def tick(self) -> str | None:
         """Look once and prepare one tender if one is due. Returns its name."""
         self.look()
+        if self._pause.is_set():
+            return None
         now = self._clock()
         for name in sorted(self.pending):
-            if now - self._since[name][1] >= SETTLED and now >= self._retry.get(name, (0, 0))[0]:
+            if name in self._again or now - self._since[name][1] >= SETTLED and now >= self._retry.get(name, (0, 0))[0]:
                 self._prepare(name)
                 self.look()
                 return name
         return None
+
+    # ---- the window -------------------------------------------------------
+
+    def pause(self, on: bool) -> None:
+        """Takes effect after the pages being read now, a few seconds."""
+        self._pause.set() if on else self._pause.clear()
+
+    def retry(self, name: str) -> None:
+        """Read the failed files of one tender again, without waiting."""
+        if name in self._found:
+            self._retry.pop(name, None)
+            self._again.add(name)
+
+    def status(self) -> dict:
+        now, current, work = self._clock(), self._current, self._work
+        records, pending = self._records, self.pending
+        tenders = []
+        for name in sorted(self._found):
+            record = records.get(name)
+            tender = {"name": name, "ready": bool(record and record.ready), "failed": record.failed if record else [], "state": "done", "card": "off"}
+            if name == current and work:
+                tender |= {"state": "reading", "file": work.file, "page": work.page, "pages": work.pages,
+                           "fraction": work.fraction(), "left": work.left()}
+            elif name in pending:
+                still = now - self._since.get(name, ("", now))[1] >= SETTLED or name in self._again
+                later = now < self._retry.get(name, (0, 0))[0]
+                tender["state"] = "later" if later else "queued" if still else "copying"
+            elif record is None:
+                continue  # an empty folder
+            tenders.append(tender)
+        return {"root": str(self._root()), "paused": self._pause.is_set(), "tenders": tenders}
 
     # ---- looking ----------------------------------------------------------
 
@@ -101,8 +139,10 @@ class Watcher:
                 self._since[name] = (sign, now)
                 self._retry.pop(name, None)  # something changed, so trying again makes sense
             record = records.get(name)
-            if (record is None and files) or (record and (record.signature != sign or not record.usable(self._embedder))):
+            if name in self._again or (record is None and files) or (record and (record.signature != sign or not record.usable(self._embedder))):
                 pending.add(name)
+        self._again &= pending
+        self._records = records
         self.pending = frozenset(pending)
 
     def _follow(self, root: Path, tenders: dict) -> dict[str, Record]:
@@ -182,11 +222,14 @@ class Watcher:
     def _prepare(self, name: str) -> None:
         folder = self._root() / name
         self._current = name
+        self._work = Work(Speeds(), self._clock)
         try:
             if self._indexer is None:
                 self._indexer = self._make_indexer()
             first = self._own_index(name, folder)
-            changes = self._indexer.update(folder, progress=self._progress)
+            retry = name in self._again
+            self._again.discard(name)
+            changes = self._indexer.update(folder, retry=retry, progress=self._progress, work=self._work)
         except SetupError as error:
             self._tell("setup", str(error))
             self._later(name)
@@ -205,6 +248,7 @@ class Watcher:
             self._report(name, first, changes)
         finally:
             self._current = ""
+            self._work = None
 
     def _own_index(self, name: str, folder: Path) -> bool:
         """Give the folder its old index when it has one. True for a new tender."""
@@ -241,8 +285,15 @@ class Watcher:
         self._retry[name] = (self._clock() + wait, wait)
 
     def _progress(self, file: str, done: int, total: int) -> None:
+        while self._pause.is_set() and not self._stop.wait(0.3):
+            self._look_again()
+            if self._work:
+                self._work.resumed()
         if self._stop.is_set():
             raise Stopped
+        self._look_again()
+
+    def _look_again(self) -> None:
         if self._clock() - self._looked >= EVERY:  # a long scan must not hide a rename elsewhere
             try:
                 self.look()

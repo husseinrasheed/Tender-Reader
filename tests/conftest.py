@@ -27,7 +27,7 @@ class FakeEmbedder:
 def own_data(tmp_path, monkeypatch):
     """No test may touch the real index, settings or running service."""
     monkeypatch.setattr(store_module, "index_dir", lambda: tmp_path / "index")
-    for module in ("service", "settings"):
+    for module in ("client", "settings", "progress"):
         monkeypatch.setattr(f"tender_reader.{module}.data_dir", lambda: tmp_path)
 
 

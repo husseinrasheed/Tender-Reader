@@ -42,7 +42,7 @@ function global:New-Object($TypeName, $ArgumentList, $ComObject) {
     $shell = [pscustomobject]@{}
     $shell | Add-Member -MemberType ScriptMethod -Name CreateShortcut -Value {
         param($Path)
-        $link = [pscustomobject]@{ TargetPath = ''; Arguments = ''; Description = ''; WindowStyle = 0; Path = $Path }
+        $link = [pscustomobject]@{ TargetPath = ''; Arguments = ''; Description = ''; WindowStyle = 0; IconLocation = ''; Path = $Path }
         $link | Add-Member -MemberType ScriptMethod -Name Save -Value { Set-Content $this.Path "$($this.TargetPath) $($this.Arguments)" } -PassThru
     }
     $shell

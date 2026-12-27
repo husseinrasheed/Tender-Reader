@@ -139,7 +139,8 @@ def service(_: argparse.Namespace) -> int:
 
     from .models import Embedder, ModelsMissing, Reranker
     from .paths import tenders_dir
-    from .service import running, serve
+    from .client import running
+    from .service import Control, serve, step_back
     from .settings import Settings
     from .tools import Tools
     from .watcher import Watcher
@@ -147,6 +148,7 @@ def service(_: argparse.Namespace) -> int:
     if running():
         print("Tender Reader is already running.")
         return 0
+    step_back()
     settings = Settings.load()
     try:
         embedder = Embedder()
@@ -168,13 +170,19 @@ def service(_: argparse.Namespace) -> int:
     if not settings.tenders_folder and folder.parent.is_dir():
         folder.mkdir(exist_ok=True)
     print(f"Watching {folder}")
-    watcher = Watcher(indexer, embedder.name, lambda text: print(f"{time.strftime('%H:%M')} {text}", flush=True))
-    serve(Tools(embedder, reranker, lambda: watcher.pending), watcher)
+
+    def tell(text: str) -> None:
+        print(f"{time.strftime('%H:%M')} {text}", flush=True)
+        control.message(text)
+
+    watcher = Watcher(indexer, embedder.name, tell)
+    control = Control(watcher)
+    serve(Tools(embedder, reranker, lambda: watcher.pending), watcher, control)
     return 0
 
 
 def stop(_: argparse.Namespace) -> int:
-    from .service import stop as stop_service
+    from .client import stop as stop_service
 
     print("Tender Reader is stopping." if stop_service() else "Tender Reader is not running.")
     return 0
@@ -305,3 +313,7 @@ def main() -> int:
 
     args = parser.parse_args()
     return args.run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

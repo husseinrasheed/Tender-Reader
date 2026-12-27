@@ -1,8 +1,8 @@
 # Tender Reader
 
 Prepares tender documents on your own laptop so Claude can search them without
-reading whole files. Work in progress: steps 1 to 5 of 8: the reader, search, the
-connection to Claude, the folder watcher and the installer.
+reading whole files. Work in progress: steps 1 to 6 of 8: the reader, search, the
+connection to Claude, the folder watcher, the installer and the progress window.
 
 ## Install on Windows
 
@@ -50,13 +50,26 @@ uv run tender-reader search NEPCO "What is the bid bond?" --compare   # reranker
 uv run tender-reader reranker off                                    # the setting, on by default
 ```
 
+## The window
+
+```
+uv run tender-reader-window
+```
+
+This is what the Start menu entry opens. It starts the service in the background
+and shows each tender with its progress, the files that could not be read, and
+buttons to open the folder, try failed files again, or pause. Closing it keeps
+Tender Reader running next to the clock; right-click that icon to quit.
+Remaining times come only from speeds measured on this computer. Until there are
+any, it says "Estimating...". On Linux there is no tray icon.
+
 ## Run it
 
 ```
 uv run tender-reader service
 ```
 
-Keep the window open. The service answers only this computer, and it watches
+The service without a window. Keep the terminal open. It answers only this computer, and it watches
 `Tenders` on your Desktop. Put each tender in a folder of its own there. Work
 starts 30 seconds after the last change. Files you add, change, rename or delete
 later are followed too.

@@ -184,7 +184,8 @@ function Install-Shortcut {
     $draft = Join-Path $env:PUBLIC ('tr-' + [guid]::NewGuid().ToString('N') + '.lnk')
     $link = $shell.CreateShortcut($draft)
     $link.TargetPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
-    $link.Arguments = '/c title Tender Reader & "%LOCALAPPDATA%\Programs\TenderReader\app\.venv\Scripts\tender-reader.exe" service || pause'
+    $link.Arguments = '/c start "" "%LOCALAPPDATA%\Programs\TenderReader\app\.venv\Scripts\tender-reader-window.exe"'
+    $link.IconLocation = '%LOCALAPPDATA%\Programs\TenderReader\app\src\tender_reader\icon.ico,0'
     $link.Description = 'Prepares tenders and answers Claude'
     $link.WindowStyle = 7  # minimised
     $link.Save()
@@ -258,7 +259,7 @@ try {
     if ($works) { Write-Host 'Tender Reader is installed.' -ForegroundColor Green }
     else { Write-Warning 'Tender Reader is installed, but a check above failed. Fix that first, then run install.ps1 again.' }
     Write-Host ''
-    Write-Host '1. Open "Tender Reader" from the Start menu and keep its window open.'
+    Write-Host '1. Open "Tender Reader" from the Start menu. It stays next to the clock when you close the window.'
     Write-Host '2. Put each tender in its own folder, inside the Tenders folder on your Desktop.'
     Write-Host '3. Claude Desktop: close it fully, start it again, then open this file with it:'
     Write-Host "     $(Join-Path $App 'dist\tender-reader.mcpb')"
