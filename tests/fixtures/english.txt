@@ -1,0 +1,13 @@
+Invitation to Tender: Chilled Water System
+Supply and installation of a central chilled water system for the head office building.
+1. Key Dates
+The deadline for submission of bids is 15 March 2027 at 10:00 local time.
+Clarification questions must be received no later than 1 March 2027.
+2. Bid Security
+Each bidder shall provide a bid bond of 2% of the bid value, valid for 90 days.
+Item Description Qty Unit price
+1 Air cooled chiller 500 kW 12 45,500
+2 Chilled water pump 6 18,250
+3 Main control panel 3 9,800
+3. Required Documents
+Commercial registration, tax certificate and three reference projects are required.

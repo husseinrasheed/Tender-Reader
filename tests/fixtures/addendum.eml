@@ -1,0 +1,23 @@
+Subject: Addendum 1 - =?utf-8?b?2YXZhNit2YIg2LHZgtmF?= 1
+From: tenders@example.com
+To: bidders@example.com
+Date: Mon, 01 Feb 2027 09:00:00 +0300
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============2725991664715391312=="
+
+--===============2725991664715391312==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+The submission deadline is extended to 22 March 2027.
+تم تمديد آخر موعد لتقديم العروض إلى 22/03/2027.
+
+--===============2725991664715391312==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="addendum-1.pdf"
+MIME-Version: 1.0
+
+cGxhY2Vob2xkZXI=
+
+--===============2725991664715391312==--

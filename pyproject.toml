@@ -1,0 +1,27 @@
+[project]
+name = "tender-reader"
+version = "0.1.0"
+description = "Prepares tender documents locally so Claude can search them through MCP."
+readme = "README.md"
+requires-python = "==3.12.*"
+dependencies = [
+    "docling-slim[format-pdf,format-office,format-email,format-html,models-local,convert-core]==2.159.2",
+    "opencv-python-headless==5.1.0.95",
+]
+
+[project.scripts]
+tender-reader = "tender_reader.cli:main"
+
+[dependency-groups]
+compare = [
+    "onnxruntime==1.32.0",
+    "rapidocr==3.10.1",
+]
+dev = ["pytest==9.2.0", "reportlab==5.2.0", "arabic-reshaper==3.1.0", "python-bidi==0.6.12", "pypdf[crypto]==7.4.2"]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv]
+environments = ["sys_platform == 'win32'", "sys_platform == 'linux'"]

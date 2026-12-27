@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+/samples/*
+!/samples/README.md
+/out/
