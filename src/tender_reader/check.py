@@ -6,7 +6,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 SCAN = Path(__file__).with_name("check.pdf")  # an invented tender page, scanned
-WORDS = ("15/03/2027", "الضمانات", "45,500")  # printed on that page
+# Printed on that page. Each Tesseract version misreads another word or two, so not all are asked for.
+WORDS = ("الشروط والمواصفات توريد وتركيب أنظمة التكييف المركزي الإدارة العامة الرياض المنافسة العروض الخميس الموافق الساعة المظاريف "
+         "الضمانات المطلوبة المتنافس بنسبة العرض المفعول العقد الكمية الوحدة مضخة مياه لوحة تحكم المستندات السجل التجاري الزكاة "
+         "15/03/2027 45,500 18,250").split()
+ENOUGH = 0.8
 
 
 def _programs() -> str:
@@ -43,11 +47,15 @@ def _reading() -> str:
     result = Reader().read(SCAN)
     if result.status != "ok":
         raise RuntimeError(result.reason)
-    text = "\n".join(b.text for b in result.blocks)
+    return f"{_enough(chr(10).join(b.text for b in result.blocks))}, in {result.seconds['ocr']:.0f} seconds"
+
+
+def _enough(text: str) -> str:
     missing = [w for w in WORDS if w not in text]
-    if missing:
-        raise RuntimeError(f"the Arabic scan was read, but these words are missing: {', '.join(missing)}")
-    return f"Arabic scan read in {result.seconds['ocr']:.0f} seconds"
+    found = f"{len(WORDS) - len(missing)} of {len(WORDS)} words of an Arabic scan were read"
+    if len(missing) > len(WORDS) * (1 - ENOUGH):
+        raise RuntimeError(f"only {found}. Missing: {', '.join(missing)}")
+    return found
 
 
 def _search() -> str:
