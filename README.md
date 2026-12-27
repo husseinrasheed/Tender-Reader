@@ -5,12 +5,12 @@ reading whole files. Work in progress: step 1 of 8, the reader.
 
 ## Try the reader
 
-Needs [uv](https://docs.astral.sh/uv/) and Tesseract with Arabic (`ara`),
-English (`eng`) and orientation (`osd`) data.
+Needs [uv](https://docs.astral.sh/uv/) and Tesseract. The Arabic and English
+data for Tesseract come with `download-models`.
 
 ```
 uv sync
-uv run tender-reader download-models      # once, about 670 MB, needs internet
+uv run tender-reader download-models      # once, about 690 MB, needs internet
 uv run tender-reader read samples --show  # put your files in .\samples first
 ```
 

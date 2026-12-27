@@ -25,9 +25,10 @@ def download_models(args: argparse.Namespace) -> int:
         with_form_field_classifier=False,
         with_rapidocr=False,
     )
-    if args.rapidocr:
-        from .ocr import RapidOcr
+    from .ocr import RapidOcr, Tesseract
 
+    Tesseract.download()
+    if args.rapidocr:
         RapidOcr.download()
     print(f"Models are in {models_dir()}")
     return 0

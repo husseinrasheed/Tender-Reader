@@ -45,6 +45,23 @@ def find_tesseract() -> str:
 
 class Tesseract:
     name = "tesseract"
+    data = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/"
+
+    @classmethod
+    def download(cls) -> None:
+        """Fetch the language data, so any plain Tesseract installation will do."""
+        import requests
+
+        folder = tessdata_dir()
+        (folder / "configs").mkdir(parents=True, exist_ok=True)
+        # Tesseract looks for this output setting beside the language data.
+        (folder / "configs" / "tsv").write_text("tessedit_create_tsv 1\n", encoding="ascii")
+        for language in ("eng", "osd", "ara"):  # ara last: its presence switches the folder on
+            reply = requests.get(f"{cls.data}{language}.traineddata", timeout=60)
+            reply.raise_for_status()
+            part = folder / f"{language}.part"
+            part.write_bytes(reply.content)
+            part.replace(folder / f"{language}.traineddata")
 
     def options(self) -> OcrOptions:
         # With several threads, Tesseract gets many times slower as soon as another
