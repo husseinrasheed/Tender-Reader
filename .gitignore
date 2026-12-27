@@ -4,3 +4,4 @@ __pycache__/
 /samples/*
 !/samples/README.md
 /out/
+/dist/

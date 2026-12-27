@@ -11,6 +11,8 @@ def data_dir() -> Path:
     local = os.environ.get("LOCALAPPDATA")
     if local:
         return Path(local) / "TenderReader"
+    if os.name == "nt":  # some programs start others without this variable
+        return Path.home() / "AppData" / "Local" / "TenderReader"
     return Path.home() / ".local" / "share" / "TenderReader"
 
 

@@ -45,19 +45,28 @@ class Indexer:
         """Read what is new or changed. `retry` also reads files that failed before."""
         store = self._store(name or folder.name)
         try:
-            return self._update(store, folder, retry, progress, done)
+            store.set_meta("folder", str(folder))  # to show pages from the original files
+            changes = self._update(store, folder, retry, progress, done)
+            store.set_meta("ready", "yes")
+            return changes
         finally:
             store.close()
 
     def _store(self, name: str) -> TenderStore:
         store = TenderStore.open(name)
+        notes = {}
         if store and (store.meta("version"), store.meta("embedder")) != (VERSION, self.embedder.name):
             # Made by another version of the app: its vectors cannot be compared with ours.
+            notes = store.notes()  # Claude's work, not ours to lose
             store.close()
             for leftover in store.path.parent.glob(store.path.name + "*"):
                 leftover.unlink()
             store = None
-        return store or TenderStore.create(name, self.embedder.name)
+        if store is None:
+            store = TenderStore.create(name, self.embedder.name)
+            for kind, note in notes.items():
+                store.save_note(kind, note)
+        return store
 
     def _update(self, store, folder, retry, progress, done) -> Changes:
         changes = Changes()

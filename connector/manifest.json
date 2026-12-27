@@ -1,0 +1,26 @@
+{
+  "manifest_version": "0.4",
+  "name": "tender-reader",
+  "display_name": "Tender Reader",
+  "version": "0.1.0",
+  "description": "Search your tenders, prepared on this computer, without reading whole files.",
+  "author": { "name": "husseinrasheed" },
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "--frozen", "server.py"]
+    }
+  },
+  "tools": [
+    { "name": "list_tenders", "description": "Names and status of the tenders" },
+    { "name": "tender_overview", "description": "Saved summary, or the first card" },
+    { "name": "search_tender", "description": "Find passages in one tender" },
+    { "name": "read_section", "description": "Read one section in full" },
+    { "name": "view_page", "description": "See one page as a picture" },
+    { "name": "save_summary", "description": "Keep a summary for next time" },
+    { "name": "save_requirements", "description": "Keep the list of requirements" }
+  ],
+  "compatibility": { "platforms": ["win32", "linux"], "runtimes": { "python": "==3.12.*" } }
+}

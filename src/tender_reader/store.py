@@ -15,7 +15,7 @@ from .normalise import match_query, normalise
 from .paths import data_dir
 from .records import FileResult
 
-VERSION = "1"
+VERSION = "2"
 _SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, sha256 TEXT NOT NULL,
@@ -30,6 +30,7 @@ CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES 
                     vector BLOB NOT NULL);
 CREATE INDEX chunks_file ON chunks(file_id);
 CREATE VIRTUAL TABLE words USING fts5(body, tokenize = 'porter unicode61');
+CREATE TABLE notes(kind TEXT PRIMARY KEY, text TEXT NOT NULL, saved TEXT NOT NULL, files TEXT NOT NULL);
 CREATE TRIGGER chunks_gone AFTER DELETE ON chunks BEGIN DELETE FROM words WHERE rowid = old.id; END;
 """
 
@@ -54,6 +55,44 @@ class Hit:
 
     def for_models(self) -> str:
         return indexed_text(self.file, self.path, self.page, self.text)
+
+
+@dataclass
+class FileInfo:
+    path: str
+    status: str
+    reason: str
+    paged: bool
+    pages: int
+    scanned: int
+
+
+@dataclass
+class StoredBlock:
+    file: str
+    kind: str
+    page: int
+    paged: bool
+    scanned: bool
+    path: list[str]
+    text: str
+
+    @property
+    def place(self) -> str:
+        return place(self.page, self.paged)
+
+
+@dataclass
+class Note:
+    """Something Claude wrote about the tender."""
+
+    text: str
+    saved: str
+    files: dict[str, str]  # path and SHA-256 of the files at that time
+
+
+def place(page: int, paged: bool) -> str:
+    return f"page {page}" if paged else "no page numbers"
 
 
 def indexed_text(file: str, path: list[str], page: int, text: str) -> str:
@@ -120,11 +159,15 @@ class TenderStore:
         self.db.close()
 
     def meta(self, key: str) -> str:
-        return self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()[0]
+        row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else ""
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, value))
 
     def rename(self, name: str) -> None:
-        with self.db:
-            self.db.execute("UPDATE meta SET value = ? WHERE key = 'name'", (name,))
+        self.set_meta("name", name)
 
     # ---- writing ----------------------------------------------------------
 
@@ -176,6 +219,42 @@ class TenderStore:
                 ).lastrowid
                 self.db.execute("INSERT INTO words(rowid, body) VALUES (?, ?)", (id_, normalise(body)))
         return chunks
+
+    # ---- notes written by Claude ------------------------------------------
+
+    def notes(self) -> dict[str, Note]:
+        try:
+            rows = self.db.execute("SELECT kind, text, saved, files FROM notes").fetchall()
+        except sqlite3.OperationalError:
+            return {}  # an index from before notes existed
+        return {kind: Note(text, saved, json.loads(files)) for kind, text, saved, files in rows}
+
+    def save_note(self, kind: str, note: Note) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)",
+                (kind, note.text, note.saved, json.dumps(note.files, ensure_ascii=False)),
+            )
+
+    # ---- reading ----------------------------------------------------------
+
+    def overview(self) -> list[FileInfo]:
+        rows = self.db.execute(
+            """SELECT f.path, f.status, f.reason, f.paged, count(p.page), coalesce(sum(p.method = 'ocr'), 0)
+               FROM files f LEFT JOIN pages p ON p.file_id = f.id GROUP BY f.id ORDER BY f.path"""
+        )
+        return [FileInfo(r[0], r[1], r[2], bool(r[3]), r[4], r[5]) for r in rows]
+
+    def blocks(self, file: str | None = None) -> list[StoredBlock]:
+        """Everything read, in order, from one file or from the whole tender."""
+        rows = self.db.execute(
+            """SELECT f.path, b.kind, b.page, f.paged, p.method, b.path, b.text
+               FROM blocks b JOIN files f ON f.id = b.file_id
+               LEFT JOIN pages p ON p.file_id = b.file_id AND p.page = b.page
+               WHERE ?1 IS NULL OR f.path = ?1 ORDER BY f.path, b.seq""",
+            (file,),
+        )
+        return [StoredBlock(r[0], r[1], r[2], bool(r[3]), r[4] == "ocr", json.loads(r[5]), r[6]) for r in rows]
 
     # ---- searching --------------------------------------------------------
 

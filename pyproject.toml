@@ -18,7 +18,14 @@ tender-reader = "tender_reader.cli:main"
 compare = [
     "rapidocr==3.10.1",
 ]
-dev = ["pytest==9.2.0", "reportlab==5.2.0", "arabic-reshaper==3.1.0", "python-bidi==0.6.12", "pypdf[crypto]==7.4.2"]
+dev = [
+    "pytest==9.2.0",
+    "reportlab==5.2.0",
+    "arabic-reshaper==3.1.0",
+    "python-bidi==0.6.12",
+    "pypdf[crypto]==7.4.2",
+    "mcp==2.4.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]

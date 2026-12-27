@@ -130,6 +130,26 @@ def search(args: argparse.Namespace) -> int:
     return 0
 
 
+def service(_: argparse.Namespace) -> int:
+    os.environ["HF_HUB_OFFLINE"] = "1"
+
+    from .models import Embedder, ModelsMissing, Reranker
+    from .service import running, serve
+    from .settings import Settings
+    from .tools import Tools
+
+    if running():
+        print("Tender Reader is already running.")
+        return 0
+    try:
+        tools = Tools(Embedder(), Reranker() if Settings.load().reranker else None)
+    except ModelsMissing as error:
+        print(error)
+        return 1
+    serve(tools)
+    return 0
+
+
 def tenders(_: argparse.Namespace) -> int:
     from .store import TenderStore
 
@@ -191,6 +211,9 @@ def main() -> int:
     command.add_argument("--rerank", action=argparse.BooleanOptionalAction, help="overrides the setting")
     command.add_argument("--compare", action="store_true", help="show results with the reranker off and on")
     command.set_defaults(run=search)
+
+    command = commands.add_parser("service", help="answer Claude, until stopped")
+    command.set_defaults(run=service)
 
     command = commands.add_parser("tenders", help="list the prepared tenders")
     command.set_defaults(run=tenders)

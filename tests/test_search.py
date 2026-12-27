@@ -3,8 +3,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import FakeEmbedder, words
 
-from tender_reader import store as store_module
 from tender_reader.indexer import Indexer
 from tender_reader.models import EMBEDDER, RERANKER, Embedder, Reranker, folder
 from tender_reader.normalise import match_query, normalise
@@ -19,18 +19,6 @@ needs_models = pytest.mark.skipif(
 )
 
 
-class FakeEmbedder:
-    """Gives every text the same vector, so only the keyword search decides."""
-
-    name = "fake"
-
-    def passages(self, texts):
-        return np.ones((len(texts), 4), dtype=np.float32) / 2
-
-    def query(self, text):
-        return np.ones(4, dtype=np.float32) / 2
-
-
 class CountingReader(Reader):
     def __init__(self):
         super().__init__()
@@ -39,15 +27,6 @@ class CountingReader(Reader):
     def read(self, path, name=None, progress=None):
         self.seen.append(name)
         return super().read(path, name, progress)
-
-
-@pytest.fixture(autouse=True)
-def own_index(tmp_path, monkeypatch):
-    monkeypatch.setattr(store_module, "index_dir", lambda: tmp_path / "index")
-
-
-def words(text):
-    return len(text.split())
 
 
 def make(name, texts, method="text"):

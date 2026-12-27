@@ -1,7 +1,8 @@
 # Tender Reader
 
 Prepares tender documents on your own laptop so Claude can search them without
-reading whole files. Work in progress: steps 1 and 2 of 8, the reader and search.
+reading whole files. Work in progress: steps 1 to 3 of 8: the reader, search and
+the connection to Claude.
 
 ## Try the reader
 
@@ -26,6 +27,30 @@ uv run tender-reader index "C:\path\to\NEPCO"                       # again late
 uv run tender-reader search NEPCO "What is the bid bond?" --compare   # reranker off and on
 uv run tender-reader reranker off                                    # the setting, on by default
 ```
+
+## Connect Claude
+
+Start the service and keep its window open. It answers only this computer.
+
+```
+uv run tender-reader service
+```
+
+**Claude Desktop:** make the extension, then open the file it names (or drag it
+into Settings > Extensions). The first start downloads its small Python package.
+
+```
+uv run python scripts/pack_connector.py
+```
+
+**Claude Code:** run this once, with the real path to this folder.
+
+```
+claude mcp add --scope user tender-reader -- uv run --directory "C:\path\to\Tender-Reader\connector" --frozen server.py
+```
+
+Then ask: "Give me an overview of the NEPCO tender." What the tools return goes
+to Claude as part of your conversation. The files themselves stay on your laptop.
 
 ## For developers
 
