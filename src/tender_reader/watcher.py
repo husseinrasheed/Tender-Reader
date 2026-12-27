@@ -10,11 +10,14 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 
+from . import ollama, writer
 from .files import Listing, root_content, signature
 from .indexer import Changes, Indexer
 from .paths import tenders_dir
+from .models import Embedder
 from .progress import Speeds, Work
 from .reader import SetupError, sha256
+from .settings import Settings
 from .store import Record, TenderStore
 
 log = logging.getLogger(__name__)
@@ -22,6 +25,8 @@ log = logging.getLogger(__name__)
 EVERY = 5  # seconds between looks
 SETTLED = 30  # seconds without any change before work starts
 RETRY_FIRST, RETRY_LAST = 60, 3600  # seconds; doubled after every failure
+CARD_LIMIT = 20 * 60  # seconds of model time for one card
+CARD_AGAIN = 30 * 60  # seconds until Ollama is tried again
 KEEP_DAYS = 30  # how long the index and notes of a deleted tender are kept
 
 
@@ -29,9 +34,30 @@ class Stopped(BaseException):
     """Ends the work when the service stops. Not an Exception, so that no file is blamed for it."""
 
 
+class _Wait(Exception):
+    """Gives up a model call for now. The same call is made again later."""
+
+
+class _TooSlow(Exception):
+    pass
+
+
 class Watcher:
     def __init__(self, indexer: Callable[[], Indexer], embedder: str, notify: Callable[[str], None],
-                 root: Callable[[], Path] = tenders_dir, clock: Callable[[], float] = time.monotonic):
+                 root: Callable[[], Path] = tenders_dir, clock: Callable[[], float] = time.monotonic,
+                 searcher: Embedder | None = None, searching: Callable[[], bool] = lambda: False):
+        self._searcher = searcher  # finds the passages for the card
+        self._searching = searching
+        self._card = ""  # the tender whose card is being written
+        self._card_done = 0  # parts of it that are finished
+        self._card_began: float | None = None  # when the running call began
+        self._card_spent: dict[str, float] = {}  # tender: seconds of model time
+        self._card_later: dict[str, float] = {}  # tender: not before
+        self._card_retry: set[str] = set()  # tenders whose card the user wants tried again
+        # A part that a search already interrupted once. The next time it is finished, or a long chat
+        # would keep every card from ever being done. Searches stay quick enough beside it.
+        self._card_firm: tuple[str, str] | None = None
+        self._loaded = ""  # the model Ollama holds in memory for us
         self._make_indexer = indexer  # loading the reading models is slow, so only when there is work
         self._indexer: Indexer | None = None
         self._embedder = embedder
@@ -65,26 +91,160 @@ class Watcher:
 
     def _run(self) -> None:
         while not self._stop.is_set():
+            worked = None
             try:
-                self.tick()
+                worked = self.tick()
             except Stopped:
-                return
+                break
             except Exception:
                 log.exception("The watcher had a problem and will go on")
-            self._stop.wait(EVERY)
+            if not worked:
+                self._stop.wait(EVERY)
+        self._unload()
 
     def tick(self) -> str | None:
         """Look once and prepare one tender if one is due. Returns its name."""
         self.look()
         if self._pause.is_set():
             return None
+        if name := self._due():
+            self._prepare(name)
+            self.look()
+            return name
+        return self._write_card()
+
+    def _due(self) -> str | None:
         now = self._clock()
         for name in sorted(self.pending):
             if name in self._again or now - self._since[name][1] >= SETTLED and now >= self._retry.get(name, (0, 0))[0]:
-                self._prepare(name)
-                self.look()
                 return name
         return None
+
+    # ---- the card --------------------------------------------------------
+
+    def _model(self) -> str:
+        return Settings.load().card_model if self._searcher else ""
+
+    def _wants_card(self, record: Record, model: str) -> bool:
+        if not record.ready or record.name in self.pending:
+            return False
+        if record.name in self._card_retry or not record.card or record.card_for != writer.mark(record.signature, model):
+            return True
+        # Basic only because Ollama was not there. "Never" survives a restart, the waiting time does not.
+        return record.card == "basic" and record.card_again == "yes"
+
+    def _held(self, searches: bool = True) -> str:
+        """Why no model call may run now."""
+        if self._pause.is_set():
+            return "Paused"
+        if searches and self._searching():
+            return "Waiting while a search is running"
+        if ollama.low_battery():
+            return "Waiting until the laptop is charging"
+        return ""
+
+    def _write_card(self) -> str | None:
+        """One call for one card. New files and searches go first, so there is never more than that at once."""
+        model = self._model()
+        if self._loaded and self._loaded != model:
+            self._unload()
+        if not model:
+            return None
+        now = self._clock()
+        due = [r for name, r in sorted(self._records.items()) if name in self._found and self._wants_card(r, model)]
+        due = [r for r in due if now >= self._card_later.get(r.name, 0)]
+        if not due:
+            self._unload()
+            return None
+        if self._held():
+            return None
+        record = next((r for r in due if r.name == self._card), due[0])
+        name, self._card = record.name, record.name
+        store = TenderStore(record.path)
+        try:
+            job = writer.next_topic(store, self._searcher, model)
+            if job is None:
+                return self._card_finished(store, record, model, "done")
+            self._card_done, topic, hits, mark = job
+            if hits:
+                ollama.check(model)
+                self._loaded = model
+            self._card_began = began = self._clock()
+
+            def ask(system: str, text: str, schema: dict) -> str:
+                return ollama.ask(model, system, text, schema, lambda: self._during_call(name, topic.title, began))
+
+            came, kept = writer.write(store, topic, hits, mark, ask)
+            spent = self._clock() - began
+            self._card_spent[name] = self._card_spent.get(name, 0) + spent
+            log.info("%s: %s written in %.0f seconds, %d of %d items kept", name, topic.title, spent, kept, came)
+            if hits:
+                speeds = Speeds()
+                speeds.add(f"call {model}", 1, spent)
+                speeds.save()
+            return name
+        except _Wait:
+            return None
+        except _TooSlow:
+            return self._card_finished(store, record, model, "basic", "The local model needed more than 20 minutes.")
+        except ollama.OllamaProblem as problem:
+            return self._card_finished(store, record, model, "basic", str(problem), problem.again)
+        finally:
+            self._card_began = None
+            store.close()
+
+    def _during_call(self, name: str, topic: str, began: float) -> None:
+        if self._stop.is_set():
+            raise Stopped
+        firm = self._card_firm == (name, topic)
+        if self._held(searches=not firm):
+            if self._searching():
+                self._card_firm = (name, topic)
+            raise _Wait
+        if self._card_spent.get(name, 0) + self._clock() - began > CARD_LIMIT:
+            raise _TooSlow
+        self._look_again()
+        if self._due():
+            raise _Wait  # being able to ask comes before the card
+
+    def _card_finished(self, store: TenderStore, record: Record, model: str, card: str, reason: str = "", again: bool = False) -> str:
+        first = not record.card
+        for key, value in (("card", card), ("card_reason", reason), ("card_again", "yes" if again else ""),
+                           ("card_for", writer.mark(record.signature, model))):
+            store.set_meta(key, value)
+        self._card = ""
+        self._card_done = 0
+        self._card_spent.pop(record.name, None)
+        self._card_retry.discard(record.name)
+        if card == "basic":
+            log.warning("%s keeps the basic card: %s", record.name, reason)
+            self._card_later[record.name] = self._clock() + CARD_AGAIN
+        if first:
+            self._notify(f"{record.name} is fully done." if card == "done" else f"{record.name} is fully done, with the basic card. {reason}")
+        self.look()
+        return record.name
+
+    def _unload(self) -> None:
+        if self._loaded:
+            ollama.unload(self._loaded)
+            self._loaded = ""
+
+    def _card_status(self, record: Record | None, name: str, model: str, held: str) -> dict:
+        if not model:
+            return {"card": "off"}
+        each = Speeds().time_for({f"call {model}": 1})
+        if name == self._card:
+            if self._card_began is not None:
+                held = ""  # it runs, whatever happens beside it
+            done, began = self._card_done, self._card_began
+            running = min(self._clock() - began, each * 0.9) if began is not None and each else 0
+            left = None if each is None else max(each * (len(writer.TOPICS) - done) - running, 1.0)
+            return {"card": "writing", "card_done": done, "card_parts": len(writer.TOPICS), "card_left": left, "card_held": held}
+        # While new files are read, the card is the old one, and nobody knows yet how much of it will change.
+        if record and record.card and (name in self.pending or not self._wants_card(record, model) or name in self._card_later):
+            return {"card": record.card, "card_reason": record.card_reason}
+        left = None if each is None else each * len(writer.TOPICS)
+        return {"card": "waiting", "card_done": 0, "card_parts": len(writer.TOPICS), "card_left": left, "card_held": held}
 
     # ---- the window -------------------------------------------------------
 
@@ -93,18 +253,27 @@ class Watcher:
         self._pause.set() if on else self._pause.clear()
 
     def retry(self, name: str) -> None:
-        """Read the failed files of one tender again, without waiting."""
-        if name in self._found:
+        """Read the failed files of one tender again, and write a card that failed, without waiting."""
+        if name not in self._found:
+            return
+        record = self._records.get(name)
+        if record is None or record.failed:
             self._retry.pop(name, None)
             self._again.add(name)
+        if record and record.card == "basic":
+            self._card_later.pop(name, None)
+            self._card_retry.add(name)
 
     def status(self) -> dict:
         now, current, work = self._clock(), self._current, self._work
+        model = self._model()
+        held = self._held() if model else ""
         records, pending = self._records, self.pending
         tenders = []
         for name in sorted(self._found):
             record = records.get(name)
-            tender = {"name": name, "ready": bool(record and record.ready), "failed": record.failed if record else [], "state": "done", "card": "off"}
+            tender = {"name": name, "ready": bool(record and record.ready), "failed": record.failed if record else [], "state": "done",
+                      **self._card_status(record, name, model, held)}
             if name == current and work:
                 tender |= {"state": "reading", "file": work.file, "page": work.page, "pages": work.pages,
                            "fraction": work.fraction(), "left": work.left()}

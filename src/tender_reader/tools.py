@@ -4,10 +4,12 @@ import base64
 import io
 import re
 import threading
+import time
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
+from . import writer
 from .card import build, render
 from .models import Embedder, Reranker
 from .normalise import match_query, normalise
@@ -28,6 +30,9 @@ IMAGE_BYTES = 700_000  # Claude Desktop refuses tool results over 1 MB, and base
 IMAGES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
 
 
+QUIET = 10  # seconds after a search in which the local model stays silent, since more often follow
+
+
 class ToolProblem(Exception):
     """Something Claude can put right. The message is shown to it."""
 
@@ -42,13 +47,21 @@ class Tools:
         self.embedder = embedder
         self._reranker = reranker
         self._searching = threading.Lock()  # one at a time: two at once are slower for both
+        self._searched = float("-inf")
+
+    def searching(self) -> bool:
+        return self._searching.locked() or time.monotonic() - self._searched < QUIET
 
     def list_tenders(self) -> str:
-        pending, lines = set(self._pending()), []
+        pending, lines, model = set(self._pending()), [], Settings.load().card_model
         records = {r.name: r for r in TenderStore.records() if not r.gone}
         for name in sorted(records | dict.fromkeys(pending)):
             if name in records and records[name].ready:
-                status = "ready to search, new changes are being read" if name in pending else "ready to search"
+                status = "ready to search"
+                if name in pending:
+                    status += ", new changes are being read"
+                elif model and not records[name].card:
+                    status += ", the card is still being written"
             else:
                 status = "being prepared"
             lines.append(f"- {name}: {status}")
@@ -82,11 +95,21 @@ class Tools:
                 body = _document(notes["summary"].text)
                 head = cut("\n".join(top), OVERVIEW - estimate(body) - 2)
                 return f"{head}\n\n{body}"
-            top.append('UNVERIFIED card, made by simple rules that miss things. "check on page" marks scanned pages: '
+            written = writer.written(store)
+            if model := Settings.load().card_model:
+                if not store.meta("card"):
+                    top.append("The local model is still writing its part of this card. This is what is there so far.")
+                elif store.meta("card_for") != writer.mark(store.meta("signature"), model):
+                    top.append("Files changed. The local model is bringing its part of this card up to date.")
+            made = "a small local model and simple rules. Both miss things" if any(written.values()) else "simple rules that miss things"
+            top.append(f'UNVERIFIED card, made by {made}. "check on page" marks scanned pages: '
                        "use view_page there. No summary is saved yet.")
+            card = build(store)
+            if any(i.addendum for items in [*written.values(), *card.items.values()] for i in items):
+                top.append("Items marked ADDENDUM can replace what other files say. Never give the older value as the valid one.")
             head = cut("\n".join(top), 500)
             room = OVERVIEW - estimate(head) - estimate(_document("")) - 4
-            return f"{head}\n\n{_document(render(build(store), room))}"
+            return f"{head}\n\n{_document(render(card, room, written))}"
 
     def search_tender(self, tender: str, query: str, limit: int = 3) -> str:
         if not query.strip():
@@ -94,7 +117,10 @@ class Tools:
         limit = min(max(int(limit), 1), 5)
         with self._open(tender) as store:
             with self._searching:
-                hits = search(store, query, self.embedder, self._active_reranker(), limit)
+                try:
+                    hits = search(store, query, self.embedder, self._active_reranker(), limit)
+                finally:
+                    self._searched = time.monotonic()
             unfinished = self._unfinished(store)
         if not hits:
             return f"Nothing found. {unfinished}".strip()

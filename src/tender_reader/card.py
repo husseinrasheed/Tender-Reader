@@ -67,6 +67,7 @@ _DOCUMENT_HEADING = _any(
     r"(?:المستندات|الوثائق|الأوراق|المرفقات) المطلوبة)"
 )
 _SENTENCE = re.compile(r"(?<=[.!?؟؛;])\s+(?=\D)|\n+")
+_ADDENDUM = _any("addend|amendment|corrigend|circular|clarification no|ملحق|تعديل|توضيح رقم")
 KINDS = ("Dates and deadlines", "Bonds and guarantees", "Amounts", "Required documents")
 QUOTE = 70  # tokens
 
@@ -77,9 +78,11 @@ class Item:
     place: str
     scanned: bool
     quote: str
+    what: str = ""  # said by the local model, never with numbers
+    addendum: bool = False
 
     def line(self) -> str:
-        return f'- "{cut(self.quote, QUOTE)}" ({self.file}, {self.place}{", check on page" if self.scanned else ""})'
+        return f'- {f"{self.what}: " if self.what else ""}"{cut(self.quote, QUOTE)}" ({"ADDENDUM, " if self.addendum else ""}{self.file}, {self.place}{", check on page" if self.scanned else ""})'
 
 
 @dataclass
@@ -87,6 +90,11 @@ class Card:
     files: list[str] = field(default_factory=list)
     outline: list[str] = field(default_factory=list)
     items: dict[str, list[Item]] = field(default_factory=lambda: {k: [] for k in KINDS})
+
+
+def is_addendum(file: str, path: list[str]) -> bool:
+    """Its content can replace what the other files say."""
+    return any(_ADDENDUM.search(normalise(re.sub(r"[_\-]+", " ", name))) for name in [file, *path[:1]])
 
 
 def kinds_of(sentence: str, heading: str = "") -> list[str]:
@@ -125,16 +133,22 @@ def build(store: TenderStore) -> Card:
                 key = (kind, normalise(sentence))
                 if key not in seen:
                     seen.add(key)
-                    card.items[kind].append(Item(block.file, block.place, block.scanned, sentence))
-    # A real date says more than "within 15 days".
-    card.items[KINDS[0]].sort(key=lambda item: not _DATE.search(normalise(item.quote)))
+                    card.items[kind].append(Item(block.file, block.place, block.scanned, sentence, addendum=is_addendum(block.file, block.path)))
+    for kind, items in card.items.items():
+        # What an addendum says comes first. After that, a real date says more than "within 15 days".
+        items.sort(key=lambda item: (not item.addendum, kind == KINDS[0] and not _DATE.search(normalise(item.quote))))
     return card
 
 
-def render(card: Card, room: int) -> str:
-    """The whole card, or as much of every part as fits."""
-    parts = [("Files", card.files)]
-    parts += [(kind, [i.line() for i in items]) for kind, items in card.items.items()]
+def render(card: Card, room: int, written: dict[str, list[Item]] | None = None) -> str:
+    """The whole card, or as much of every part as fits. `written` comes from the local model."""
+    written = written or {}
+    parts = [(title, [i.line() for i in items]) for title, items in written.items()]
+    parts.append(("Files", card.files))
+    said = {normalise(i.quote) for items in written.values() for i in items}
+    for kind, items in card.items.items():
+        title = f"{kind}, found by rules" if said else kind
+        parts.append((title, [i.line() for i in items if normalise(i.quote) not in said]))
     parts.append(("Headings", card.outline))
     parts = [(title, lines) for title, lines in parts if lines]
     if not parts:

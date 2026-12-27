@@ -35,12 +35,30 @@ def duration(seconds: float) -> str:
     return f"{hours} hour{'s' if hours > 1 else ''}" + (f" {minutes} minutes" if minutes else "")
 
 
+def _in(what: str, seconds: float) -> str:
+    about = duration(seconds)
+    return f"{what} in {'' if about.startswith('less') else 'about '}{about}"
+
+
 def describe(tender: dict[str, Any], paused: bool) -> tuple[str, str, float]:
     """Headline, detail line and bar position (0 to 1) of one tender."""
-    state, ready = tender["state"], tender["ready"]
+    state, ready, card = tender["state"], tender["ready"], tender["card"]
     if state == "done":
         failed = len(tender["failed"])
-        return "Fully done, basic card", f"{failed} file{'s' if failed > 1 else ''} could not be read" if failed else "", 1.0
+        lines = [f"{failed} file{'s' if failed > 1 else ''} could not be read"] if failed else []
+        if card in ("off", "basic", "done"):
+            if card == "basic":
+                lines.insert(0, tender["card_reason"])
+            return "Fully done" if card == "done" else "Fully done, basic card", "\n".join(lines), 1.0
+        done, parts = tender["card_done"], tender["card_parts"]
+        if tender["card_held"]:
+            lines.append(f"Summary card: {tender['card_held'][0].lower()}{tender['card_held'][1:]}")
+        elif card == "waiting":
+            lines.append("Summary card: waiting for its turn")
+        else:
+            lines.append(f"Writing the summary card, part {min(done + 1, parts)} of {parts}")
+            lines.append("Fully done: estimating..." if tender["card_left"] is None else _in("Fully done", tender["card_left"]))
+        return "Ready to search", "\n".join(lines), FIRST_STAGE + (1 - FIRST_STAGE) * done / parts
     share = tender.get("fraction", 0.0) * FIRST_STAGE
     headline = "Ready to search, adding changes" if ready else "Preparing"
     if state == "copying":
@@ -56,9 +74,10 @@ def describe(tender: dict[str, Any], paused: bool) -> tuple[str, str, float]:
         return headline, f"Paused at {where}" if tender["file"] else "Paused", share
     if tender["left"] is None:
         return headline, f"{where}\nEstimating...", share
-    wait = "New files ready in" if ready else "You can start in"
-    about = duration(tender["left"])
-    return headline, f"{where}\n{wait} {'' if about.startswith('less') else 'about '}{about}", share
+    times = _in("New files ready" if ready else "You can start", tender["left"])
+    if tender.get("card_left") is not None:
+        times += ". " + _in("Fully done", tender["left"] + tender["card_left"])
+    return headline, f"{where}\n{times}", share
 
 
 # ---- the service ----------------------------------------------------------
@@ -399,7 +418,7 @@ class Card:
         self._place(self._detail, detail, row=2, column=0, columnspan=3, sticky="ew", pady=(self._s(4), 0))
         failed = "\n".join(f"{file}: {reason}" for file, reason in tender["failed"])
         self._place(self._failed, failed, row=3, column=0, columnspan=2, sticky="ew", pady=(self._s(6), 0))
-        if tender["failed"] and tender["state"] == "done":
+        if tender["state"] == "done" and (tender["failed"] or tender["card"] == "basic"):
             self._retry.grid(row=3, column=2, sticky="ne", pady=(self._s(6), 0))
         else:
             self._retry.grid_remove()

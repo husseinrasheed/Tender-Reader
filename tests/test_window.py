@@ -100,6 +100,16 @@ def test_describe():
     assert describe(tender(left=9.0), False)[1].endswith("You can start in less than a minute")
     assert describe(tender(ready=True), False)[1].endswith("New files ready in about 3 minutes")
     assert describe(tender(), True)[1] == "Paused at a.pdf, page 3 of 40"
+    both = describe(tender(card="waiting", card_left=300.0), False)[1]
+    assert both.endswith("You can start in about 3 minutes. Fully done in about 8 minutes")
+    writing = dict(state="done", ready=True, card="writing", card_done=2, card_parts=5, card_left=130.0, card_held="")
+    headline, detail, share = describe(tender(**writing), False)
+    assert (headline, detail) == ("Ready to search", "Writing the summary card, part 3 of 5\nFully done in about 2 minutes")
+    assert window_module.FIRST_STAGE < share < 1
+    assert "estimating" in describe(tender(**writing | {"card_left": None}), False)[1]
+    assert describe(tender(**writing | {"card_held": "Paused"}), True)[1] == "Summary card: paused"
+    basic = tender(state="done", ready=True, card="basic", card_reason="Ollama is not running.")
+    assert describe(basic, False) == ("Fully done, basic card", "Ollama is not running.", 1.0)
     done = tender(state="done", ready=True, failed=[["x.pdf", "Locked."]])
     assert describe(done, False) == ("Fully done, basic card", "1 file could not be read", 1.0)
 

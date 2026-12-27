@@ -175,9 +175,12 @@ def service(_: argparse.Namespace) -> int:
         print(f"{time.strftime('%H:%M')} {text}", flush=True)
         control.message(text)
 
-    watcher = Watcher(indexer, embedder.name, tell)
+    logging.basicConfig(format="%(asctime)s %(message)s", datefmt="%H:%M", force=True)
+    logging.getLogger("tender_reader").setLevel(logging.INFO)
+    tools = Tools(embedder, reranker, lambda: watcher.pending)
+    watcher = Watcher(indexer, embedder.name, tell, searcher=embedder, searching=tools.searching)
     control = Control(watcher)
-    serve(Tools(embedder, reranker, lambda: watcher.pending), watcher, control)
+    serve(tools, watcher, control)
     return 0
 
 
@@ -200,6 +203,13 @@ def card_model(args: argparse.Namespace) -> int:
 
     settings = Settings.load()
     if args.name:
+        from .ollama import OllamaProblem, refuse_cloud
+
+        try:
+            refuse_cloud(args.name)
+        except OllamaProblem as problem:
+            print(problem)
+            return 2
         settings.card_model = "" if args.name == "off" else args.name
         settings.save()
     print(f"Model for the summary card: {settings.card_model or 'off'}")

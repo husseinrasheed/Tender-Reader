@@ -1,8 +1,9 @@
 # Tender Reader
 
 Prepares tender documents on your own laptop so Claude can search them without
-reading whole files. Work in progress: steps 1 to 6 of 8: the reader, search, the
-connection to Claude, the folder watcher, the installer and the progress window.
+reading whole files. Work in progress: steps 1 to 7 of 8: the reader, search, the
+connection to Claude, the folder watcher, the installer, the progress window and
+the summary card.
 
 ## Install on Windows
 
@@ -63,6 +64,24 @@ Tender Reader running next to the clock; right-click that icon to quit.
 Remaining times come only from speeds measured on this computer. Until there are
 any, it says "Estimating...". On Linux there is no tray icon.
 
+## The summary card
+
+Every tender gets a card made by simple rules. With [Ollama](https://ollama.com)
+installed, a small model on the laptop adds scope, dates, submission, technical
+and commercial points in the background, after the tender is ready to search.
+
+```
+uv run tender-reader card-model qwen3.5:4b    # or qwen3.5:2b with 8 GB of memory
+uv run tender-reader card-model off
+```
+
+The model only points to text. Each quote is looked up on its page, and an item
+whose quote is not there is dropped. The card is still marked "unverified".
+New files, searches, the Pause button and a low battery interrupt the model. A search
+does so only once for each part, so that a long chat cannot keep a card from finishing.
+Models that run on Ollama's servers are refused. Without Ollama, or after 20
+minutes, the card made by rules stays.
+
 ## Run it
 
 ```
@@ -107,5 +126,7 @@ to Claude as part of your conversation. The files themselves stay on your laptop
 uv run pytest
 uv run python scripts/make_fixtures.py    # rebuild the invented test files (Linux)
 uv run python scripts/compare_rerankers.py  # measure search quality
+uv run python scripts/measure_card.py qwen3.5:4b  # measure the local model's card
+uv run python scripts/window_picture.py window.png  # a picture of the window (Linux)
 tests/windows/rehearse.sh PWSH EMPTY_FOLDER  # the installer, with Windows faked (Linux)
 ```

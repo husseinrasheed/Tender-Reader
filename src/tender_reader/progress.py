@@ -17,8 +17,8 @@ class Speeds:
         self._seen: dict[str, list[float]] = {}  # kind: units, seconds
         try:
             stored = json.loads((data_dir() / "speeds.json").read_text(encoding="utf-8"))
-            self._seen = {k: [float(v[0]), float(v[1])] for k, v in stored.items() if k in MEMORY and v[0] > 0}
-        except (OSError, ValueError, TypeError, IndexError, AttributeError):
+            self._seen = {k: [float(v[0]), float(v[1])] for k, v in stored.items() if k.split()[0] in MEMORY and v[0] > 0}
+        except (OSError, ValueError, TypeError, LookupError, AttributeError):
             pass  # measured again soon
 
     def add(self, kind: str, units: int, seconds: float) -> None:
@@ -27,8 +27,9 @@ class Speeds:
         seen = self._seen.setdefault(kind, [0.0, 0.0])
         seen[0] += units
         seen[1] += seconds
-        if seen[0] > MEMORY[kind]:
-            shrink = MEMORY[kind] / seen[0]
+        most = MEMORY[kind.split()[0]]  # model calls are kept for each model: "call qwen3.5:4b"
+        if seen[0] > most:
+            shrink = most / seen[0]
             seen[0], seen[1] = seen[0] * shrink, seen[1] * shrink
 
     def save(self) -> None:

@@ -31,6 +31,7 @@ CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES 
 CREATE INDEX chunks_file ON chunks(file_id);
 CREATE VIRTUAL TABLE words USING fts5(body, tokenize = 'porter unicode61');
 CREATE TABLE notes(kind TEXT PRIMARY KEY, text TEXT NOT NULL, saved TEXT NOT NULL, files TEXT NOT NULL);
+CREATE TABLE card(topic TEXT PRIMARY KEY, mark TEXT NOT NULL, items TEXT NOT NULL);
 CREATE TRIGGER chunks_gone AFTER DELETE ON chunks BEGIN DELETE FROM words WHERE rowid = old.id; END;
 """
 
@@ -70,6 +71,10 @@ class Record:
     gone: str  # the day its folder disappeared
     version: str
     embedder: str
+    card: str  # empty, done or basic
+    card_for: str  # what the card was made from
+    card_reason: str  # why it is only the basic one
+    card_again: str  # yes when another try could help
     failed: list[tuple[str, str]] = field(default_factory=list)  # file and reason
 
     def usable(self, embedder: str) -> bool:
@@ -206,7 +211,7 @@ class TenderStore:
         try:
             with self.db:
                 self.db.execute("BEGIN IMMEDIATE")
-                for table in ("words", "chunks", "blocks", "pages", "files", "notes", "meta"):
+                for table in ("words", "chunks", "blocks", "pages", "files", "notes", "card", "meta"):
                     self.db.execute(f"DROP TABLE IF EXISTS {table}")
                 statement = ""
                 for line in _SCHEMA.splitlines():
@@ -295,6 +300,20 @@ class TenderStore:
                 "INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)",
                 (kind, note.text, note.saved, json.dumps(note.files, ensure_ascii=False)),
             )
+
+    # ---- the local model's card -------------------------------------------
+
+    def card_parts(self) -> dict[str, tuple[str, str]]:
+        """Topic: what it was made from, and its items as JSON."""
+        try:
+            return {t: (mark, items) for t, mark, items in self.db.execute("SELECT topic, mark, items FROM card")}
+        except sqlite3.OperationalError:
+            return {}  # an index from before cards existed
+
+    def save_card_part(self, topic: str, mark: str, items: str) -> None:
+        with self.db:
+            self.db.execute("CREATE TABLE IF NOT EXISTS card(topic TEXT PRIMARY KEY, mark TEXT NOT NULL, items TEXT NOT NULL)")
+            self.db.execute("INSERT OR REPLACE INTO card VALUES (?, ?, ?)", (topic, mark, items))
 
     # ---- reading ----------------------------------------------------------
 
