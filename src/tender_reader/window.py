@@ -2,6 +2,8 @@
 how things are once a second, and never touches a tender or a model itself.
 """
 
+import contextlib
+import logging
 import os
 import queue
 import subprocess
@@ -13,9 +15,22 @@ from typing import Any
 
 from . import client
 from .paths import data_dir
+from .system import (
+    Lock,
+    can_start_with_windows,
+    log_to_file,
+    logs_dir,
+    open_file,
+    output_file,
+    start_with_windows,
+    starts_with_windows,
+)
+
+log = logging.getLogger(__name__)
 
 EVERY = 1.0  # seconds between two looks
 STARTING = 120  # seconds the service may need before "still starting" is said
+CRASHES, CRASH_TIME = 3, 3600  # this many crashes in this many seconds, and the user is asked
 FIRST_STAGE = 0.72  # where on the bar "Ready to search" is
 
 BACK, CARD, LINE = "#f3f4f6", "#ffffff", "#dfe2e7"
@@ -92,6 +107,7 @@ class Link:
         self._service: subprocess.Popen | None = None
         self._last: int | None = None  # number of the last message shown; None: skip the old ones
         self._up = False
+        self._crashes: list[float] = []
         self._end = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -113,11 +129,11 @@ class Link:
                 self._service.terminate()
 
     def launch(self) -> None:
-        data_dir().mkdir(parents=True, exist_ok=True)
+        logs_dir().mkdir(parents=True, exist_ok=True)
         command = [str(Path(sys.executable).with_name("python.exe" if os.name == "nt" else "python")), "-m", "tender_reader.cli", "service"]
-        with open(log_file(), "w", encoding="utf-8") as log:
+        with open(output_file(), "w", encoding="utf-8") as output:
             self._service = subprocess.Popen(
-                command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
                 env={**os.environ, "PYTHONUTF8": "1"},  # tender names in Arabic, whatever Windows is set to
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
@@ -144,9 +160,16 @@ class Link:
                     status["messages"] = []
                 self._last = status["last"]
                 self.news.put(status)
+                if status["stopping"]:
+                    return  # its end is no crash
                 continue
             misses += 1
             ended = self._service is not None and self._service.poll() is not None
+            if ended and self._up and self._service.returncode != 0 and self._crashed_seldom():
+                misses, began = 0, time.monotonic()
+                log.warning("The service ended with code %s and is started again", self._service.returncode)
+                self._launch_or_say(keep=True)
+                continue
             if ended or (misses > 5 and self._service is None):
                 self.news.put({"problem": self._reason()})
                 self._service = None
@@ -155,24 +178,29 @@ class Link:
             elif not self._up and time.monotonic() - began > STARTING:
                 self.news.put({"slow": True})
 
-    def _launch_or_say(self) -> None:
+    def _crashed_seldom(self) -> bool:
+        now = time.monotonic()
+        self._crashes = [t for t in self._crashes if now - t < CRASH_TIME] + [now]
+        return len(self._crashes) < CRASHES
+
+    def _launch_or_say(self, keep: bool = False) -> None:
+        if keep:  # what a crash left behind is the only trace of it
+            with contextlib.suppress(OSError):
+                os.replace(output_file(), logs_dir() / "last-crash.txt")
         try:
             self.launch()
         except OSError as error:
+            log.error("The service could not be started: %s", error)
             self.news.put({"problem": f"Tender Reader could not start: {error}"})
 
     def _reason(self) -> str:
         if self._up or self._service is None:
             return "Tender Reader stopped unexpectedly."
         try:
-            lines = [line for line in log_file().read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+            lines = [line for line in output_file().read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
         except OSError:
             lines = []
         return "Tender Reader could not start." + (f"\n{lines[-1].strip()}" if lines else "")
-
-
-def log_file() -> Path:
-    return data_dir() / "service.log"
 
 
 # ---- tray and notifications -----------------------------------------------
@@ -217,11 +245,15 @@ def icon_file() -> Path:
     return Path(__file__).with_name("icon.ico")
 
 
+def guide_file() -> Path:
+    return Path(__file__).with_name("guide.pdf")
+
+
 # ---- the window -----------------------------------------------------------
 
 
 class Window:
-    def __init__(self, link: Link, tray_type: type | None):
+    def __init__(self, link: Link, tray_type: type | None, hidden: bool = False):
         import tkinter as tk
         from tkinter import ttk
 
@@ -229,6 +261,9 @@ class Window:
         self.link = link
         self.orders: queue.Queue[str] = queue.Queue()
         self.root = root = tk.Tk(className="TenderReader")
+        root.report_callback_exception = lambda *error: log.error("The window had a problem", exc_info=error)
+        if hidden and tray_type:
+            root.withdraw()
         self._px = px = root.winfo_fpixels("1i") / 96  # sizes follow the Windows display scale
         root.title("Tender Reader")
         root.configure(bg=BACK)
@@ -250,6 +285,15 @@ class Window:
         self._notice = tk.Label(root, bg=BACK, fg=QUIET, font=self._font["text"], justify="left", anchor="w")
         self._notice.pack(fill="x", padx=self._s(20))
         self._again = ttk.Button(root, text="Start again", command=self._start_again)
+
+        foot = tk.Frame(root, bg=BACK)
+        foot.pack(side="bottom", fill="x", padx=self._s(20), pady=(0, self._s(10)))
+        ttk.Button(foot, text="User guide", command=lambda: open_file(guide_file())).pack(side="right")
+        ttk.Button(foot, text="Logs", command=self._open_logs).pack(side="right", padx=self._s(8))
+        if can_start_with_windows():
+            self._with_windows = tk.BooleanVar(root, starts_with_windows())
+            tk.Checkbutton(foot, text="Start with Windows", variable=self._with_windows, command=self._set_with_windows, font=self._font["text"],
+                           bg=BACK, activebackground=BACK, fg=TEXT).pack(side="left")
 
         self._area = area = tk.Canvas(root, bg=BACK, highlightthickness=0)
         bar = ttk.Scrollbar(root, orient="vertical", command=area.yview)
@@ -353,12 +397,19 @@ class Window:
 
     def _open_folder(self, name: str) -> None:
         folder = Path(self._status["root"], name)
-        if not folder.is_dir():
-            return
-        if os.name == "nt":
-            os.startfile(folder)
-        else:
-            subprocess.Popen(["xdg-open", str(folder)])
+        if folder.is_dir():
+            open_file(folder)
+
+    def _open_logs(self) -> None:
+        logs_dir().mkdir(parents=True, exist_ok=True)
+        open_file(logs_dir())
+
+    def _set_with_windows(self) -> None:
+        try:
+            start_with_windows(self._with_windows.get())
+        except OSError:
+            log.exception("Windows did not accept the change")
+        self._with_windows.set(starts_with_windows())
 
     def _start_again(self) -> None:
         self._again.pack_forget()
@@ -449,13 +500,30 @@ class Card:
 def main() -> int:
     if (client.ask("show") or {}).get("window"):
         return 0  # the first window comes to the front
+    lock = Lock("window")
+    if not lock.take():
+        # The first window is still starting. Bring it to the front as soon as it listens.
+        end = time.monotonic() + STARTING
+        while not lock.take(wait=1):
+            if (client.ask("show") or {}).get("window") or time.monotonic() > end:
+                return 0
+    log_to_file("window.log")
+    try:
+        return _show(hidden="--hidden" in sys.argv)
+    except Exception:
+        log.exception("The window ended with a problem")
+        client.stop()
+        return 1
+
+
+def _show(hidden: bool) -> int:
     if os.name == "nt":
         import ctypes
 
         ctypes.windll.shcore.SetProcessDpiAwareness(1)  # sharp text on scaled displays
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TenderReader")  # its own taskbar icon
     link = Link()
-    window = Window(link, Tray if os.name == "nt" else None)
+    window = Window(link, Tray if os.name == "nt" else None, hidden)
     link.start()
     window.root.mainloop()
     link.end()

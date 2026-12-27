@@ -9,12 +9,13 @@ from tender_reader import client
 from tender_reader import window as window_module
 from tender_reader.progress import Speeds, Work
 from tender_reader.service import Control, Service
+from tender_reader import system
 from tender_reader.window import Link, describe, duration
 
 
 @pytest.fixture(autouse=True)
 def own_data(tmp_path, monkeypatch):
-    for module in (window_module, client, sys.modules["tender_reader.progress"]):
+    for module in (window_module, client, sys.modules["tender_reader.progress"], system):
         monkeypatch.setattr(module, "data_dir", lambda: tmp_path)
     return tmp_path
 

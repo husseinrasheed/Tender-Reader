@@ -51,9 +51,11 @@ try {
         for ($i = 0; $i -lt 20 -and (Test-Path (Join-Path $Data 'tesseract\tesseract.exe')); $i++) { Start-Sleep -Seconds 1 }
         Remove-Own (Join-Path $Data 'tesseract')
     }
-    foreach ($name in 'models', 'tessdata', 'service.json', 'service.log', 'window-hidden-once', 'speeds.json') { Remove-Own (Join-Path $Data $name) }
+    foreach ($name in 'models', 'tessdata', 'service.json', 'service.log', 'logs', 'window-hidden-once', 'speeds.json', 'service.lock', 'window.lock') { Remove-Own (Join-Path $Data $name) }
     if ($DeleteIndex) { foreach ($name in 'index', 'settings.json') { Remove-Own (Join-Path $Data $name) } }
     if ((Test-Path $Data) -and -not (Get-ChildItem $Data -Force)) { Remove-Item $Data }
+    $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    if (Test-Path $run) { Remove-ItemProperty -Path $run -Name 'TenderReader' -ErrorAction SilentlyContinue }
     Remove-Own (Join-Path ([Environment]::GetFolderPath('Programs')) 'Tender Reader.lnk')
     foreach ($name in 'app', 'installed.json', 'uninstall.ps1') { Remove-Own (Join-Path $Root $name) }
     if ((Test-Path $Root) -and -not (Get-ChildItem $Root -Force)) { Remove-Item $Root }

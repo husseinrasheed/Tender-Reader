@@ -1,9 +1,8 @@
 # Tender Reader
 
 Prepares tender documents on your own laptop so Claude can search them without
-reading whole files. Work in progress: steps 1 to 7 of 8: the reader, search, the
-connection to Claude, the folder watcher, the installer, the progress window and
-the summary card.
+reading whole files. For how to use it, see the one-page
+[user guide in English and Arabic](src/tender_reader/guide.pdf).
 
 ## Install on Windows
 
@@ -61,6 +60,7 @@ This is what the Start menu entry opens. It starts the service in the background
 and shows each tender with its progress, the files that could not be read, and
 buttons to open the folder, try failed files again, or pause. Closing it keeps
 Tender Reader running next to the clock; right-click that icon to quit.
+At the bottom are the user guide, the logs and "Start with Windows".
 Remaining times come only from speeds measured on this computer. Until there are
 any, it says "Estimating...". On Linux there is no tray icon.
 
@@ -81,6 +81,18 @@ New files, searches, the Pause button and a low battery interrupt the model. A s
 does so only once for each part, so that a long chat cannot keep a card from finishing.
 Models that run on Ollama's servers are refused. Without Ollama, or after 20
 minutes, the card made by rules stays.
+
+## When something goes wrong
+
+- The logs are in `%LOCALAPPDATA%\TenderReader\logs`, at most 3 MB each. They
+  hold names of tenders and files, never questions or document text.
+- If the background service crashes, the window starts it again. After three
+  crashes in an hour it asks the user.
+- A file that crashed the reader twice is marked as failed, so the rest of the
+  tender goes on.
+- A damaged index is set aside and made again. Damaged settings go back to the
+  usual ones.
+- `tender-reader check` tests the installation.
 
 ## Run it
 
@@ -128,5 +140,7 @@ uv run python scripts/make_fixtures.py    # rebuild the invented test files (Lin
 uv run python scripts/compare_rerankers.py  # measure search quality
 uv run python scripts/measure_card.py qwen3.5:4b  # measure the local model's card
 uv run python scripts/window_picture.py window.png  # a picture of the window (Linux)
+uv run python scripts/time_tenders.py scan 50 qwen3.5:4b  # time both stages (Linux)
+scripts/make_guide.sh  # the guide, from docs/guide.html (Linux)
 tests/windows/rehearse.sh PWSH EMPTY_FOLDER  # the installer, with Windows faked (Linux)
 ```

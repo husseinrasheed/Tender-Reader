@@ -3,6 +3,7 @@
 import os
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from .records import FileResult
 from .store import TenderStore
 
 WINDOWS_PATH_LIMIT = 260
+CRASHES = 2  # one can also be a power cut
+DEADLY = "Reading this file made Tender Reader crash. Save it again from the program it came from, or ask for another copy."
 
 
 @dataclass
@@ -23,6 +26,38 @@ class Changes:
     removed: list[str] = field(default_factory=list)
     busy: list[str] = field(default_factory=list)  # could not be opened now, worth another try
     unchanged: int = 0
+
+
+class _CrashGuard:
+    """Remembers in the index which file is being read. When the whole program crashes on it,
+    the next start knows which file it was, and does not crash on it for ever."""
+
+    def __init__(self, store: TenderStore):
+        self._store = store
+        path, _, count = store.meta("reading").rpartition("|")
+        self._crashed, self._count = path, int(count) if count.isdigit() else 0
+
+    def is_deadly(self, path: str, again: bool) -> bool:
+        if path != self._crashed or self._count < CRASHES or again:
+            return False
+        self._store.set_meta("reading", "")
+        return True
+
+    @contextmanager
+    def __call__(self, path: str):
+        before = self._count if path == self._crashed else 0
+        self._store.set_meta("reading", f"{path}|{before + 1}")
+        try:
+            yield
+        finally:  # reached by every ending except a crash
+            self._store.set_meta("reading", "")
+
+
+def _digest(path: Path) -> str:
+    try:
+        return sha256(path)
+    except OSError:
+        return ""
 
 
 def tender_files(folder: Path) -> list[Path]:
@@ -95,13 +130,20 @@ class Indexer:
                 changes.moved.append(path)
                 continue
             to_read.append(path)
+        guard = _CrashGuard(store)
         store.remove(gone)  # before the slow part, so that old text is not found meanwhile
         changes.removed = list(gone)
         plans = {}
-        for path in to_read:
+        for path in list(to_read):
             if progress:
                 progress(path, 0, 1)
-            plans[path] = self.reader.plan(folder / path)
+            if guard.is_deadly(path, again=retry):
+                to_read.remove(path)
+                changes.read.append(result := FileResult(path, _digest(folder / path), "failed", DEADLY))
+                store.save(result, self.count, self.embedder)
+                continue
+            with guard(path):
+                plans[path] = self.reader.plan(folder / path)
             work.expect(path, plans[path])
         work.planned()
         self.reader.measured = work.did
@@ -114,7 +156,8 @@ class Indexer:
         # Small files first: they are searchable soonest, and they show how fast this computer is.
         for path in sorted(to_read, key=lambda p: sum(plans[p].values())):
             moved_on(path, 0, max(plans[path].get("text", 0) + plans[path].get("ocr", 0), 1))
-            result = self.reader.read(folder / path, path, moved_on)
+            with guard(path):
+                result = self.reader.read(folder / path, path, moved_on)
             if result.status == "failed" and not (folder / path).exists():
                 work.finished(path)
                 continue

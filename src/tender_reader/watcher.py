@@ -3,7 +3,9 @@
 It looks every few seconds instead of asking Windows for change events: events get
 lost on OneDrive and network folders, and a tender must sit still for 30 seconds anyway."""
 
+import errno
 import logging
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -402,11 +404,11 @@ class Watcher:
         except SetupError as error:
             self._tell("setup", str(error))
             self._later(name)
-        except Exception:
+        except Exception as error:
             if not folder.is_dir():
                 return  # renamed or removed meanwhile; the next look sorts it out
             log.exception("%s could not be prepared", name)
-            self._tell(f"problem {name}", f"{name} could not be prepared. Tender Reader will try again.")
+            self._tell(f"problem {name}", f"{name} could not be prepared. {self._why(name, error)}")
             self._later(name)
         else:
             self._told -= {"setup", f"problem {name}"}
@@ -418,6 +420,20 @@ class Watcher:
         finally:
             self._current = ""
             self._work = None
+
+    def _why(self, name: str, error: Exception) -> str:
+        """What the user can do about it. A damaged index is replaced."""
+        if isinstance(error, sqlite3.DatabaseError) and getattr(error, "sqlite_errorcode", 0) & 0xFF in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            for record in TenderStore.records():
+                if record.name == name:
+                    TenderStore.set_aside(record.path)
+            return "Its index was damaged. A new one is made in a minute."
+        full = getattr(error, "sqlite_errorcode", 0) & 0xFF == sqlite3.SQLITE_FULL
+        if full or getattr(error, "errno", 0) == errno.ENOSPC or getattr(error, "winerror", 0) == 112:
+            return "The disk is full. Free some space, then it goes on by itself."
+        if isinstance(error, MemoryError):
+            return "There is not enough free memory. Close some programs, then it goes on by itself."
+        return "Tender Reader will try again."
 
     def _own_index(self, name: str, folder: Path) -> bool:
         """Give the folder its old index when it has one. True for a new tender."""

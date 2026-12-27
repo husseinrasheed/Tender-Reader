@@ -7,7 +7,10 @@ import os
 import sys
 import time
 from dataclasses import asdict
+from importlib.metadata import version
 from pathlib import Path
+
+log = logging.getLogger("tender_reader")
 
 
 def download_models(args: argparse.Namespace) -> int:
@@ -137,23 +140,42 @@ def search(args: argparse.Namespace) -> int:
 def service(_: argparse.Namespace) -> int:
     os.environ["HF_HUB_OFFLINE"] = "1"
 
+    from .client import running
+    from .system import Lock, log_to_file
+
+    lock = Lock("service")
+    # One that is just stopping needs some seconds to let go of its files.
+    if running() or not lock.take(wait=45):
+        print("Tender Reader is already running.")
+        return 0
+    log_to_file("service.log")
+    log.info("Starting, version %s", version("tender-reader"))
+    try:
+        return _serve()
+    except Exception:
+        log.exception("Tender Reader could not start")
+        print("Look at service.log for the reason.")
+        return 1
+    finally:
+        log.info("Stopped")
+        lock.close()
+
+
+def _serve() -> int:
     from .models import Embedder, ModelsMissing, Reranker
     from .paths import tenders_dir
-    from .client import running
     from .service import Control, serve, step_back
     from .settings import Settings
     from .tools import Tools
     from .watcher import Watcher
 
-    if running():
-        print("Tender Reader is already running.")
-        return 0
     step_back()
     settings = Settings.load()
     try:
         embedder = Embedder()
         reranker = Reranker() if settings.reranker else None
     except ModelsMissing as error:
+        log.error("%s", error)
         print(error)
         return 1
 
@@ -169,18 +191,28 @@ def service(_: argparse.Namespace) -> int:
     folder = tenders_dir()
     if not settings.tenders_folder and folder.parent.is_dir():
         folder.mkdir(exist_ok=True)
-    print(f"Watching {folder}")
+    log.info("Watching %s", folder)
 
     def tell(text: str) -> None:
-        print(f"{time.strftime('%H:%M')} {text}", flush=True)
+        log.info("%s", text)
         control.message(text)
 
-    logging.basicConfig(format="%(asctime)s %(message)s", datefmt="%H:%M", force=True)
-    logging.getLogger("tender_reader").setLevel(logging.INFO)
     tools = Tools(embedder, reranker, lambda: watcher.pending)
     watcher = Watcher(indexer, embedder.name, tell, searcher=embedder, searching=tools.searching)
     control = Control(watcher)
     serve(tools, watcher, control)
+    return 0
+
+
+def start_at_login(args: argparse.Namespace) -> int:
+    from .system import can_start_with_windows, start_with_windows, starts_with_windows
+
+    if args.state and can_start_with_windows():
+        start_with_windows(args.state == "on")
+    if not can_start_with_windows():
+        print("Only an installed Tender Reader on Windows can start by itself.")
+    else:
+        print(f"Tender Reader starts with Windows: {'yes' if starts_with_windows() else 'no'}")
     return 0
 
 
@@ -304,6 +336,10 @@ def main() -> int:
 
     command = commands.add_parser("check", help="test that reading, OCR and search work on this computer")
     command.set_defaults(run=check)
+
+    command = commands.add_parser("start-at-login", help="start with Windows, or show whether it does")
+    command.add_argument("state", choices=["on", "off"], nargs="?")
+    command.set_defaults(run=start_at_login)
 
     command = commands.add_parser("card-model", help="show or choose the Ollama model for the summary card")
     command.add_argument("name", nargs="?", help="for example qwen3.5:4b, or off")

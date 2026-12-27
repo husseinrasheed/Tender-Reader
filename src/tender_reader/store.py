@@ -1,7 +1,9 @@
 """One SQLite database per tender. Nothing here can see more than one tender."""
 
+import contextlib
 import difflib
 import json
+import os
 import sqlite3
 import uuid
 from collections.abc import Iterable
@@ -182,6 +184,15 @@ class TenderStore:
     def all(cls) -> dict[str, Path]:
         """Tender names and their databases, without tenders whose folder was deleted."""
         return {r.name: r.path for r in cls.records() if not r.gone}
+
+    @staticmethod
+    def set_aside(path: Path) -> None:
+        """A damaged index. The tender gets a new one, and this one stays for a look at what Claude had saved."""
+        with contextlib.suppress(OSError):
+            os.replace(path, path.with_suffix(".damaged"))
+        for ending in ("-wal", "-shm"):
+            with contextlib.suppress(OSError):
+                path.with_name(path.name + ending).unlink(missing_ok=True)
 
     @staticmethod
     def delete(path: Path) -> None:

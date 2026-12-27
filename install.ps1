@@ -224,10 +224,12 @@ function Save-Note {
     ConvertTo-Json $script:Added | Set-Content -Path $Notes -Encoding ASCII
 }
 
-$script:Added = @{ uv = $false; tesseract = $false; ollama = $false }
+$script:Added = @{ uv = $false; tesseract = $false; ollama = $false; login = $false }
 if (Test-Path $Notes) {
     $before = Get-Content $Notes -Raw | ConvertFrom-Json
-    foreach ($name in 'uv', 'tesseract', 'ollama') { $script:Added[$name] = [bool]$before.$name }
+    foreach ($name in 'uv', 'tesseract', 'ollama', 'login') {
+        $script:Added[$name] = ($before.PSObject.Properties.Name -contains $name) -and [bool]$before.$name
+    }
 }
 try {
     Write-Step 'Checking this computer'
@@ -247,6 +249,11 @@ try {
     Invoke-Program $Exe @('download-models') 'The models could not be downloaded'
     Invoke-Program (Join-Path $App '.venv\Scripts\python.exe') @((Join-Path $App 'scripts\pack_connector.py')) 'The Claude Desktop extension could not be made'
     Install-Shortcut
+    if (-not $script:Added.login) {
+        # Only the first time. After that the choice in the window counts.
+        Invoke-Program $Exe @('start-at-login', 'on') 'Starting with Windows could not be set'
+        $script:Added.login = $true
+    }
     Write-Step 'Ollama, optional'
     Install-Ollama
     Save-Note
@@ -259,13 +266,15 @@ try {
     if ($works) { Write-Host 'Tender Reader is installed.' -ForegroundColor Green }
     else { Write-Warning 'Tender Reader is installed, but a check above failed. Fix that first, then run install.ps1 again.' }
     Write-Host ''
-    Write-Host '1. Open "Tender Reader" from the Start menu. It stays next to the clock when you close the window.'
+    Write-Host '1. Open "Tender Reader" from the Start menu. It stays next to the clock when you close the window,'
+    Write-Host '   and it starts with Windows. You can switch that off at the bottom of the window.'
     Write-Host '2. Put each tender in its own folder, inside the Tenders folder on your Desktop.'
     Write-Host '3. Claude Desktop: close it fully, start it again, then open this file with it:'
     Write-Host "     $(Join-Path $App 'dist\tender-reader.mcpb')"
     Write-Host '   Claude Code: run this once:'
     Write-Host "     claude mcp add --scope user tender-reader -- `"$uv`" run --directory `"$connector`" --frozen server.py"
     Write-Host ''
+    Write-Host "User guide, in English and Arabic: $(Join-Path $App 'src\tender_reader\guide.pdf')"
     Write-Host "To remove it: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Root 'uninstall.ps1')`""
     if (-not $works) { exit 1 }
 } catch {

@@ -40,6 +40,8 @@ ok "succeeds, with the self-check" '[ $code = 0 ] && [ $(grep -c "^OK " "$W/firs
 ok "Tesseract: silent, this user only, no admin question" 'grep -q "RUN tesseract-setup.exe /S /CurrentUser /D=.*/TenderReader/tesseract \[RunAsInvoker\]" "$H/log.txt"'
 ok "small model on 8 GB" 'grep -q "OLLAMA pull qwen3.5:2b" "$H/log.txt" && grep -q "qwen3.5:2b" "$D/settings.json"'
 ok "shortcut" 'grep -q "tender-reader-window.exe\"" "$H/Public/Tender Reader.lnk"'
+ok "start with Windows is set once" 'grep -q "\"login\": *true" "$A/installed.json"'
+ok "guide is there" '[ -s "$A/app/src/tender_reader/guide.pdf" ]'
 ok "extension for Claude Desktop" '[ -s "$A/app/dist/tender-reader.mcpb" ]'
 ok "no temporary files left" '! ls -d /tmp/TenderReader-* >/dev/null 2>&1'
 
