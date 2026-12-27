@@ -11,6 +11,7 @@ from .paths import data_dir
 class Settings:
     reranker: bool = True
     tenders_folder: str = ""  # empty means Tenders on the Desktop
+    card_model: str = ""  # the Ollama model that writes the summary card; empty means off
 
     @classmethod
     def load(cls) -> "Settings":

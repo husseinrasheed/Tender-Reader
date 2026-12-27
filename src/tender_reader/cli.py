@@ -14,6 +14,10 @@ def download_models(args: argparse.Namespace) -> int:
     # Plain HTTPS from one address passes company firewalls more easily than
     # Hugging Face's own transfer protocol. Must be set before the import.
     os.environ["HF_HUB_DISABLE_XET"] = "1"
+    # Trust what Windows trusts. Many companies inspect traffic with a certificate of their own.
+    import truststore
+
+    truststore.inject_into_ssl()
     from docling.utils.model_downloader import download_models as fetch
 
     from .paths import models_dir
@@ -169,6 +173,31 @@ def service(_: argparse.Namespace) -> int:
     return 0
 
 
+def stop(_: argparse.Namespace) -> int:
+    from .service import stop as stop_service
+
+    print("Tender Reader is stopping." if stop_service() else "Tender Reader is not running.")
+    return 0
+
+
+def check(_: argparse.Namespace) -> int:
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    from .check import run
+
+    return 0 if run() else 1
+
+
+def card_model(args: argparse.Namespace) -> int:
+    from .settings import Settings
+
+    settings = Settings.load()
+    if args.name:
+        settings.card_model = "" if args.name == "off" else args.name
+        settings.save()
+    print(f"Model for the summary card: {settings.card_model or 'off'}")
+    return 0
+
+
 def folder(args: argparse.Namespace) -> int:
     from .paths import tenders_dir
     from .settings import Settings
@@ -251,6 +280,16 @@ def main() -> int:
 
     command = commands.add_parser("service", help="watch the Tenders folder and answer Claude, until stopped")
     command.set_defaults(run=service)
+
+    command = commands.add_parser("stop", help="stop the running service")
+    command.set_defaults(run=stop)
+
+    command = commands.add_parser("check", help="test that reading, OCR and search work on this computer")
+    command.set_defaults(run=check)
+
+    command = commands.add_parser("card-model", help="show or choose the Ollama model for the summary card")
+    command.add_argument("name", nargs="?", help="for example qwen3.5:4b, or off")
+    command.set_defaults(run=card_model)
 
     command = commands.add_parser("folder", help="show or change the Tenders folder")
     command.add_argument("path", type=Path, nargs="?")

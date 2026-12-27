@@ -1716,6 +1716,7 @@ dependencies = [
     { name = "onnxruntime" },
     { name = "opencv-python-headless" },
     { name = "tokenizers" },
+    { name = "truststore" },
 ]
 
 [package.dev-dependencies]
@@ -1737,6 +1738,7 @@ requires-dist = [
     { name = "onnxruntime", specifier = "==1.32.0" },
     { name = "opencv-python-headless", specifier = "==5.1.0.95" },
     { name = "tokenizers", specifier = "==0.23.3" },
+    { name = "truststore", specifier = "==0.10.5" },
 ]
 
 [package.metadata.requires-dev]

@@ -7,6 +7,7 @@ import os
 import secrets
 import signal
 import socketserver
+import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -65,6 +66,12 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length", ""))
             if not 0 <= size <= LARGEST_REQUEST:
+                for _ in range(min(max(size, 0), 50 * LARGEST_REQUEST) // 65536 + 1):
+                    if not self.rfile.read(min(size, 65536)):  # hanging up unread looks like a crash to the caller
+                        break
+                    size -= 65536
+                    if size <= 0:
+                        break
                 raise ValueError
             request = json.loads(self.rfile.read(size))
             tool, arguments = request["tool"], request.get("arguments", {})
@@ -74,6 +81,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply(400, {"error": "The request is not valid or too large."})
         if tool == "ping":
             return self._reply(200, {"text": "Tender Reader"})
+        if tool == "stop":
+            self._reply(200, {"text": "Stopping"})
+            threading.Thread(target=self.server.shutdown).start()  # from this thread it would wait for itself
+            return None
         if tool not in Tools.names:
             return self._reply(404, {"error": "Unknown tool."})
         try:
@@ -97,17 +108,26 @@ class _Handler(BaseHTTPRequestHandler):
         """Questions about tenders are not written to a log."""
 
 
-def running() -> bool:
+def _ask(tool: str) -> str:
+    """Speak to the running service. Empty when there is none."""
     try:
         address = json.loads(address_file().read_text(encoding="utf-8"))
         request = urllib.request.Request(
-            f"http://127.0.0.1:{address['port']}/", b'{"tool": "ping"}', {"Authorization": f"Bearer {address['token']}"}
+            f"http://127.0.0.1:{address['port']}/", json.dumps({"tool": tool}).encode(), {"Authorization": f"Bearer {address['token']}"}
         )
         # Company proxies must never see this.
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3) as reply:
-            return json.load(reply)["text"] == "Tender Reader"
+            return json.load(reply)["text"]
     except (OSError, ValueError, KeyError):
-        return False
+        return ""
+
+
+def running() -> bool:
+    return _ask("ping") == "Tender Reader"
+
+
+def stop() -> bool:
+    return bool(_ask("stop"))
 
 
 def serve(tools: Tools, watcher: Watcher) -> None:

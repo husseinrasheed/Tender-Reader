@@ -1,8 +1,30 @@
 # Tender Reader
 
 Prepares tender documents on your own laptop so Claude can search them without
-reading whole files. Work in progress: steps 1 to 4 of 8: the reader, search, the
-connection to Claude and the folder watcher.
+reading whole files. Work in progress: steps 1 to 5 of 8: the reader, search, the
+connection to Claude, the folder watcher and the installer.
+
+## Install on Windows
+
+Download this repository as a zip file and extract all of it. Then open a
+terminal in the extracted folder and run:
+
+```
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+It needs 6 GB of free space and no administrator rights. It installs uv, Python,
+Tesseract and the models for your user only, adds "Tender Reader" to the Start
+menu, and ends with a test on a scanned Arabic page. Ollama is optional, and it
+asks first. Run it again to update or repair.
+
+At the end it shows how to connect Claude. To remove everything again:
+
+```
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\TenderReader\uninstall.ps1"
+```
+
+The rest of this page is for working on the code.
 
 ## Try the reader
 
@@ -72,4 +94,5 @@ to Claude as part of your conversation. The files themselves stay on your laptop
 uv run pytest
 uv run python scripts/make_fixtures.py    # rebuild the invented test files (Linux)
 uv run python scripts/compare_rerankers.py  # measure search quality
+tests/windows/rehearse.sh PWSH EMPTY_FOLDER  # the installer, with Windows faked (Linux)
 ```

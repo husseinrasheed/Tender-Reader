@@ -17,8 +17,8 @@ from pydantic import Field
 
 TIMEOUT = 120  # seconds
 NOT_RUNNING = (
-    "Tender Reader is not running, so nothing was read. Ask the user to start it: open a terminal in the "
-    "Tender Reader folder, run `uv run tender-reader service`, and keep that window open. Then try again."
+    "Tender Reader is not running, so nothing was read. Ask the user to start it: open Tender Reader from the "
+    "Windows Start menu and keep its window open. Then try again."
 )
 SCANS = "Scanned page. Check numbers, dates, prices and product names with view_page before using them."
 

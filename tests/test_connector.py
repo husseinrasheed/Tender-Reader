@@ -2,6 +2,7 @@ import http.client
 import json
 import socket
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -75,7 +76,7 @@ async def test_answers_and_problems_reach_claude(service, make):
 async def test_service_off(tmp_path, monkeypatch):
     monkeypatch.setenv("TENDER_READER_DATA", str(tmp_path))
     error, text = await call("list_tenders")
-    assert error and "not running" in text and "tender-reader service" in text
+    assert error and "not running" in text and "Start menu" in text
 
 
 async def test_service_stopped_without_cleaning_up(service):
@@ -131,3 +132,13 @@ def test_only_this_computer_and_only_with_the_token(service):
         assert post(service, body) == 400
     if service_module.os.name != "nt":  # on Windows the user's own folder is already private
         assert service_module.address_file().stat().st_mode & 0o077 == 0
+
+
+def test_stop_command(service):
+    assert service_module.stop()
+    for _ in range(50):
+        if not running():
+            break
+        time.sleep(0.1)
+    service.server_close()
+    assert not running() and not service_module.stop()

@@ -36,7 +36,7 @@ class _Onnx:
         repo, _, weights = spec
         path = folder(repo) / weights
         if not path.is_file():
-            raise ModelsMissing("The search models are not installed. Run: tender-reader download-models")
+            raise ModelsMissing("The search models are not installed. Run install.ps1 again, or: tender-reader download-models")
         self.tokenizer = Tokenizer.from_file(str(folder(repo) / "tokenizer.json"))
         self.tokenizer.enable_truncation(MAX_TOKENS)
         pad = self.tokenizer.token_to_id("<pad>")
@@ -110,7 +110,7 @@ def token_counter():
 
     path = folder(EMBEDDER[0]) / "tokenizer.json"
     if not path.is_file():
-        raise ModelsMissing("The search models are not installed. Run: tender-reader download-models")
+        raise ModelsMissing("The search models are not installed. Run install.ps1 again, or: tender-reader download-models")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     tokenizer = Tokenizer.from_file(str(path))
     return lambda text: len(tokenizer.encode(text, add_special_tokens=False).ids)

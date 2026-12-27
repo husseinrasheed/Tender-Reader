@@ -56,7 +56,7 @@ COVERED = 0.6  # share of a page under images that makes it a scan with a few ty
 FEW_WORDS = 200  # characters
 A4_INCHES = 11.69  # long side of an A4 page
 
-GET_MODELS = "Run: tender-reader download-models"
+GET_MODELS = "Run install.ps1 again, or: tender-reader download-models"
 
 Progress = Callable[[str, int, int], None]  # file, pages done, pages in the file
 
@@ -284,7 +284,7 @@ class Reader:
                 except Exception as error:
                     log.exception("Could not start the PDF reader")
                     if "tesseract" in str(error).lower():
-                        raise SetupError("Tesseract with Arabic and English data is not installed.") from error
+                        raise SetupError("Tesseract with Arabic and English data is not installed. Run install.ps1 again.") from error
                     raise SetupError(f"The reading models are missing or incomplete. {GET_MODELS}") from error
                 self._converters[method] = converter
         return self._converters[method]
