@@ -1,0 +1,60 @@
+# Installs Tender Reader on a real Mac and uses it, with the invented files from tests/fixtures.
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [mac/**, src/**, connector/**, pyproject.toml, uv.lock, .github/workflows/mac.yml]
+permissions:
+  contents: read
+concurrency:
+  group: mac
+  cancel-in-progress: true
+jobs:
+  install:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      EXE: .local/lib/TenderReader/app/.venv/bin/tender-reader
+      DATA: .local/share/TenderReader
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, with the self-check
+        run: bash mac/install.sh
+      - name: Its own Tesseract is used
+        run: '"$HOME/$DATA/tesseract/bin/tesseract" --version'
+      - name: Open the app and let it prepare a tender
+        run: |
+          mkdir -p "$HOME/Desktop/Tenders/HARBOR"
+          cp tests/fixtures/{arabic-scan.pdf,english.pdf,prices.xlsx,locked.pdf} "$HOME/Desktop/Tenders/HARBOR/"
+          open "$HOME/Applications/Tender Reader.app"
+          for _ in $(seq 60); do
+            sleep 5
+            "$HOME/$EXE" tenders 2>/dev/null | grep -q HARBOR && grep -q "ready to search" "$HOME/$DATA/logs/service.log" && break
+          done
+          mkdir -p out && screencapture -x out/screen.png || true
+          grep "HARBOR is ready to search" "$HOME/$DATA/logs/service.log"
+          "$HOME/$EXE" search HARBOR "What is the bid bond?" | tee out/search.txt
+          grep -q "bid bond" out/search.txt
+      - name: Tests
+        if: success() || failure()
+        run: |
+          "$HOME/$EXE" stop || true
+          export PATH="$HOME/.local/bin:$PATH"
+          uv sync --frozen --managed-python
+          uv run --frozen pytest -q
+      - name: Remove it again
+        run: |
+          echo y | bash "$HOME/.local/lib/TenderReader/uninstall.sh"
+          test ! -e "$HOME/.local/lib/TenderReader" && test ! -e "$HOME/$DATA" && test ! -e "$HOME/Applications/Tender Reader.app"
+          test -s "$HOME/Desktop/Tenders/HARBOR/locked.pdf"
+      - name: Show the logs
+        if: failure()
+        run: tail -n 60 "$HOME/$DATA"/logs/* || true
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: mac
+          path: out
