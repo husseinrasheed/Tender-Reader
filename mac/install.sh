@@ -87,7 +87,7 @@ cat > "$BUNDLE/Contents/Info.plist" <<'X'
 <key>CFBundleIdentifier</key><string>io.github.husseinrasheed.tender-reader</string>
 <key>CFBundleExecutable</key><string>TenderReader</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>0.1.1</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSArchitecturePriority</key><array><string>arm64</string></array>

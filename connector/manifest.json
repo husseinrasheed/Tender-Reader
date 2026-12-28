@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "tender-reader",
   "display_name": "Tender Reader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Search your tenders, prepared on this computer, without reading whole files.",
   "author": { "name": "husseinrasheed" },
   "license": "MIT",
