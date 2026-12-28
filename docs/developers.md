@@ -39,7 +39,8 @@ buttons to open the folder, try failed files again, or pause. Closing it keeps
 Tender Reader running next to the clock; right-click that icon to quit.
 At the bottom are the user guide, the logs and "Start with Windows".
 Remaining times come only from speeds measured on this computer. Until there are
-any, it says "Estimating...". On Linux there is no tray icon.
+any, it says "Estimating...". On Linux there is no tray icon. On a Mac the
+app stays in the Dock.
 
 ## The summary card
 
@@ -120,4 +121,5 @@ uv run python scripts/window_picture.py window.png  # a picture of the window (L
 uv run python scripts/time_tenders.py scan 50 qwen3.5:4b  # time both stages (Linux)
 scripts/make_guide.sh  # the guide, from docs/guide.html (Linux)
 tests/windows/rehearse.sh PWSH EMPTY_FOLDER  # the installer, with Windows faked (Linux)
+tests/mac/rehearse.sh EMPTY_FOLDER  # the Mac installer, with macOS faked (Linux)
 ```

@@ -16,6 +16,7 @@ from typing import Any
 from . import client
 from .paths import data_dir
 from .system import (
+    MAC,
     Lock,
     can_start_with_windows,
     log_to_file,
@@ -241,6 +242,26 @@ class Tray:
         self._icon.stop()
 
 
+class MacNotices:
+    """Stands in for the tray icon on a Mac, where the app stays in the Dock."""
+
+    def __init__(self, _orders: queue.Queue):
+        pass
+
+    def tell(self, text: str) -> bool:
+        # The text goes in as an argument, so a tender's name is never read as a script.
+        script = ["on run words", 'display notification (item 1 of words) with title "Tender Reader"', "end run"]
+        command = ["/usr/bin/osascript", *(part for line in script for part in ("-e", line)), text]
+        threading.Thread(target=subprocess.run, args=(command,), kwargs={"capture_output": True}, daemon=True).start()
+        return True
+
+    def paused(self, on: bool) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
 def icon_file() -> Path:
     return Path(__file__).with_name("icon.ico")
 
@@ -264,15 +285,17 @@ class Window:
         root.report_callback_exception = lambda *error: log.error("The window had a problem", exc_info=error)
         if hidden and tray_type:
             root.withdraw()
-        self._px = px = root.winfo_fpixels("1i") / 96  # sizes follow the Windows display scale
+        self._px = px = 1 if MAC else root.winfo_fpixels("1i") / 96  # sizes follow the Windows display scale
         root.title("Tender Reader")
         root.configure(bg=BACK)
         root.geometry(f"{round(640 * px)}x{round(560 * px)}")
         root.minsize(round(480 * px), round(320 * px))
         if os.name == "nt":
             root.iconbitmap(default=str(icon_file()))
-        family = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
-        self._font = {"title": (family, 15, "bold"), "name": (family, 11, "bold"), "text": (family, 9), "small": (family, 8)}
+        family = "Segoe UI" if os.name == "nt" else "Helvetica Neue" if MAC else "DejaVu Sans"
+        size = 4 / 3 if MAC else 1  # a Mac counts 72 points to the inch, not 96
+        self._font = {"title": (family, round(15 * size), "bold"), "name": (family, round(11 * size), "bold"),
+                      "text": (family, round(9 * size)), "small": (family, round(8 * size))}
         ttk.Style(root).configure("TButton", font=self._font["text"])
 
         top = tk.Frame(root, bg=BACK)
@@ -315,6 +338,9 @@ class Window:
         self._buttons(False)
         self.tray = tray_type(self.orders) if tray_type else None
         root.protocol("WM_DELETE_WINDOW", self._hide if self.tray else self.quit)
+        if MAC:
+            root.createcommand("::tk::mac::ReopenApplication", self.show)  # a click on the Dock icon
+            root.createcommand("::tk::mac::Quit", self.quit)
         root.after(100, self._tick)
 
     def _s(self, size: float) -> int:
@@ -385,7 +411,8 @@ class Window:
         self.root.withdraw()
         mark = data_dir() / "window-hidden-once"
         if not mark.exists():
-            self._untold.append("Tender Reader keeps running here, next to the clock. Right-click the icon to quit.")
+            self._untold.append("Tender Reader keeps running in the Dock. To stop it, choose Quit there." if MAC else
+                                "Tender Reader keeps running here, next to the clock. Right-click the icon to quit.")
             mark.touch()
 
     def _toggle(self) -> None:
@@ -523,7 +550,7 @@ def _show(hidden: bool) -> int:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)  # sharp text on scaled displays
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TenderReader")  # its own taskbar icon
     link = Link()
-    window = Window(link, Tray if os.name == "nt" else None, hidden)
+    window = Window(link, Tray if os.name == "nt" else MacNotices if MAC else None, hidden)
     link.start()
     window.root.mainloop()
     link.end()

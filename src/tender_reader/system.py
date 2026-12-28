@@ -14,6 +14,7 @@ LOG_BYTES, LOG_FILES = 1_000_000, 3
 _RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _SWITCHED_OFF = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"  # by the user, in Windows Settings
 _NAME = "TenderReader"
+MAC = sys.platform == "darwin"  # still in testing
 
 
 # ---- logs -----------------------------------------------------------------
@@ -139,4 +140,4 @@ def open_file(path: Path) -> None:
     else:
         import subprocess
 
-        subprocess.Popen(["xdg-open", str(path)])
+        subprocess.Popen(["/usr/bin/open" if MAC else "xdg-open", str(path)])

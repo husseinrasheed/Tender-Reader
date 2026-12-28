@@ -2,8 +2,8 @@
 
 Ask Claude about long tender documents without uploading them whole.
 
-Tender Reader is a free Windows app. It reads your tender files on your own
-laptop, scans included, in Arabic and English. Claude then looks up only the
+Tender Reader is a free app for Windows, with a Mac version in testing. It reads
+your tender files on your own computer, scans included, in Arabic and English. Claude then looks up only the
 passages it needs, and every result shows its file and page.
 
 ![The window, with invented tenders](docs/window.png)
@@ -35,9 +35,10 @@ scanned tender of 36 pages, calculated and not read from Claude's own usage figu
 Your numbers will differ. Scans need the most, because Claude looks at the page
 to check numbers.
 
-## Install
+## Install on Windows
 
-You need Windows 11, 6 GB of free space, and Claude Desktop or Claude Code.
+You need Windows on a 64-bit Intel or AMD computer, 6 GB of free space, and Claude
+Desktop or Claude Code.
 Administrator rights are normally not needed.
 
 1. [Download the zip](https://github.com/husseinrasheed/tender-reader/archive/refs/heads/main.zip) and extract all of it.
@@ -60,6 +61,29 @@ Run the installer again to update or repair. To remove everything:
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\TenderReader\uninstall.ps1"
 ```
 
+## Install on a Mac (in testing)
+
+> **The Mac version is still in testing. It has not been run on a real Mac yet**, so
+> expect problems. [Tell us what happened](https://github.com/husseinrasheed/tender-reader/issues), also when it worked.
+
+You need a Mac with an Apple chip (M1 or later), macOS 15 or later and 7 GB of free
+space. Intel Macs do not work. No administrator rights or Homebrew are needed.
+
+1. [Download the zip](https://github.com/husseinrasheed/tender-reader/archive/refs/heads/main.zip) and extract it.
+2. Open Terminal, type `cd ` with a space, drag the extracted folder into the window and press Return.
+3. Run this. At the end it shows how to connect Claude:
+
+   ```
+   bash mac/install.sh
+   ```
+
+4. Open **Tender Reader** from the Applications folder in your home folder. When
+   macOS asks about the Desktop folder, choose **Allow**.
+
+What is different from Windows: the app stays in the Dock instead of next to the
+clock, it does not start by itself, and the installer does not offer Ollama. To
+remove it, run `bash ~/.local/lib/TenderReader/uninstall.sh`.
+
 ## Use it
 
 1. Copy a tender's folder into `Tenders` on your Desktop.
@@ -71,13 +95,14 @@ powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\TenderReade
 - The app itself sends your documents nowhere. It uses the internet only for installing.
 - **What Claude looks up does go to Claude.** The passages and pages it asks for
   become part of your chat, like text you paste.
-- The index in `%LOCALAPPDATA%\TenderReader` holds the text of your tenders and
+- The index in `%LOCALAPPDATA%\TenderReader` (on a Mac `~/.local/share/TenderReader`) holds the text of your tenders and
   is not encrypted. Protect it like the documents.
 
 ## Known limits
 
 - Scans can be misread, and "5%" can become "905". Claude is told to check the
   page, but you should too.
+- On Windows it has been used on Windows 11 only. Other versions may work.
 - The window is in English only.
 - It searches one tender at a time, on purpose, so that tenders are never mixed up.
 
@@ -89,10 +114,10 @@ tender names from logs first.
 
 <div dir="rtl">
 
-برنامج مجاني لويندوز 11 يجهّز ملفات العطاءات على جهازك، بما فيها الصفحات الممسوحة ضوئياً، بالعربية والإنجليزية. بعدها يبحث Claude عن المقاطع التي يحتاجها فقط بدلاً من قراءة الملف كاملاً، ويظهر مع كل نتيجة اسم الملف ورقم الصفحة.
+برنامج مجاني لويندوز، مع نسخة لأجهزة ماك <strong>ما زالت قيد التجربة</strong>، يجهّز ملفات العطاءات على جهازك، بما فيها الصفحات الممسوحة ضوئياً، بالعربية والإنجليزية. بعدها يبحث Claude عن المقاطع التي يحتاجها فقط بدلاً من قراءة الملف كاملاً، ويظهر مع كل نتيجة اسم الملف ورقم الصفحة.
 
 1. نزّل الملف المضغوط من [هنا](https://github.com/husseinrasheed/tender-reader/archive/refs/heads/main.zip) وفك ضغطه.
-2. افتح المجلد، واضغط بالزر الأيمن على مساحة فارغة، واختر <bdi>Open in Terminal</bdi>، ثم شغّل الأمر المذكور أعلاه.
+2. افتح المجلد، واضغط بالزر الأيمن على مساحة فارغة، واختر <bdi>Open in Terminal</bdi>، ثم شغّل الأمر المذكور أعلاه. (خطوات ماك مذكورة أعلاه بالإنجليزية.)
 3. انسخ مجلد العطاء إلى مجلد <bdi>Tenders</bdi> على سطح المكتب، وانتظر رسالة <bdi>"ready to search"</bdi>.
 4. اسأل Claude واذكر اسم العطاء.
 

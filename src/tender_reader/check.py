@@ -24,12 +24,13 @@ def _programs() -> str:
 
 
 def _window() -> str:
-    import os
+    import sys
     import tkinter
 
-    if os.name != "nt":
+    if sys.platform == "linux":  # often without a screen
         return f"Tcl {tkinter.Tcl().eval('info patchlevel')}"
-    import pystray  # noqa: F401
+    if sys.platform == "win32":
+        import pystray  # noqa: F401
 
     root = tkinter.Tk()
     root.withdraw()

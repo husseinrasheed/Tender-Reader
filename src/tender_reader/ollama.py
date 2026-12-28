@@ -4,7 +4,10 @@ import http.client
 import json
 import os
 import queue
+import re
 import socket
+import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -130,6 +133,13 @@ def _error(data: bytes) -> str:
 
 def low_battery() -> bool:
     """Running on battery with little left, or with battery saver on."""
+    if sys.platform == "darwin":
+        try:
+            said = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+        left = re.search(r"(\d+)%", said)
+        return "'Battery Power'" in said and left is not None and int(left[1]) <= 30
     if os.name != "nt":
         return False
     import ctypes

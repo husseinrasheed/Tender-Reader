@@ -250,3 +250,29 @@ def test_start_with_windows(monkeypatch, tmp_path):
         assert not system.starts_with_windows()
     finally:
         monkeypatch.setattr(system.os, "name", path)
+
+
+@pytest.mark.parametrize(("said", "low"), [
+    ("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t23%; discharging; 2:10 remaining", True),
+    ("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t80%; discharging; 9:10 remaining", False),
+    ("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t12%; charging", False),
+    ("Now drawing from 'AC Power'\n", False),
+])
+def test_low_battery_on_a_mac(monkeypatch, said, low):
+    from tender_reader import ollama
+
+    monkeypatch.setattr(ollama.sys, "platform", "darwin")
+    monkeypatch.setattr(ollama.subprocess, "run", lambda *_, **__: subprocess.CompletedProcess([], 0, said))
+    assert ollama.low_battery() is low
+
+
+def test_a_mac_notice_never_runs_a_tender_name(monkeypatch):
+    asked = []
+    monkeypatch.setattr(window_module.subprocess, "run", lambda command, **_: asked.append(command))
+    name = '" & (do shell script "x") & " is ready'
+    assert window_module.MacNotices(None).tell(name)
+    end = time.monotonic() + 5
+    while not asked and time.monotonic() < end:
+        time.sleep(0.01)
+    assert asked[0][-1] == name
+    assert not any(name in part for part in asked[0][:-1])

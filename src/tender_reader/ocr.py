@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import sys
 from pathlib import Path
 from typing import Protocol
 
@@ -12,7 +13,7 @@ from docling.datamodel.pipeline_options import (
     TesseractCliOcrOptions,
 )
 
-from .paths import models_dir, tessdata_dir
+from .paths import data_dir, models_dir, tessdata_dir
 
 
 OCR_SCALE = 4.0  # a PDF page has 72 points per inch, so this is 288 dpi
@@ -37,6 +38,8 @@ def find_tesseract() -> str:
         )
         if var in os.environ
     ]
+    if sys.platform == "darwin":  # programs started from the Finder do not get the PATH of the terminal
+        candidates = [data_dir() / "tesseract/bin/tesseract", Path("/opt/homebrew/bin/tesseract")]
     for path in candidates:
         if path.is_file():
             return str(path)

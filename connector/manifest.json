@@ -23,5 +23,5 @@
     { "name": "save_summary", "description": "Keep a summary for next time" },
     { "name": "save_requirements", "description": "Keep the list of requirements" }
   ],
-  "compatibility": { "platforms": ["win32", "linux"], "runtimes": { "python": "==3.12.*" } }
+  "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "python": "==3.12.*" } }
 }
