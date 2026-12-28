@@ -6,7 +6,9 @@ Tender Reader is a free app for Windows, with a Mac version in testing. It reads
 your tender files on your own computer, scans included, in Arabic and English. Claude then looks up only the
 passages it needs, and every result shows its file and page.
 
-![The window, with invented tenders](docs/window.png)
+![Demo: a scanned tender goes into the folder, Claude is asked for the closing date and bid bond, and answers with the file and page](docs/demo.gif)
+
+*Invented tender. The app window and search results are real, the chat is re-created, and the waiting time is shortened.*
 
 [بالعربية](#بالعربية) · [User guide, one page, English and Arabic](src/tender_reader/guide.pdf) · [For developers](docs/developers.md)
 
@@ -20,6 +22,8 @@ passages it needs, and every result shows its file and page.
 - Lets Claude search one tender, read a section, or look at a single page.
 - Notices addenda. Only new or changed files are read again.
 - Never changes your files.
+
+![The window, with invented tenders](docs/window.png)
 
 ## Does it save Claude usage?
 
