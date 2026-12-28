@@ -123,3 +123,5 @@ scripts/make_guide.sh  # the guide, from docs/guide.html (Linux)
 tests/windows/rehearse.sh PWSH EMPTY_FOLDER  # the installer, with Windows faked (Linux)
 tests/mac/rehearse.sh EMPTY_FOLDER  # the Mac installer, with macOS faked (Linux)
 ```
+
+`.github/workflows/mac.yml` installs, uses and tests the app on a real Mac after each change.

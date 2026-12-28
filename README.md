@@ -63,7 +63,8 @@ powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\TenderReade
 
 ## Install on a Mac (in testing)
 
-> **The Mac version is still in testing. It has not been run on a real Mac yet**, so
+> **The Mac version is still in testing.** An automatic test installs and uses it on a
+> Mac in the cloud, but nobody has used it with Claude Desktop on a Mac yet, so
 > expect problems. [Tell us what happened](https://github.com/husseinrasheed/tender-reader/issues), also when it worked.
 
 You need a Mac with an Apple chip (M1 or later), macOS 15 or later and 7 GB of free
