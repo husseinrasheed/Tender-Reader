@@ -48,6 +48,9 @@ def find_tesseract() -> str:
 
 class Tesseract:
     name = "tesseract"
+    # Tesseract 5.4 and later take short Arabic lines with many dots for dirt and drop
+    # them without a word: a table lost the names of its items. The second line stops that.
+    config = "tessedit_create_tsv 1\ntextord_noise_rejrows 0\n"
     data = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/"
 
     @classmethod
@@ -57,8 +60,8 @@ class Tesseract:
 
         folder = tessdata_dir()
         (folder / "configs").mkdir(parents=True, exist_ok=True)
-        # Tesseract looks for this output setting beside the language data.
-        (folder / "configs" / "tsv").write_text("tessedit_create_tsv 1\n", encoding="ascii")
+        # Tesseract looks for these settings beside the language data.
+        (folder / "configs" / "tsv").write_text(cls.config, encoding="ascii")
         for language in ("eng", "osd", "ara"):  # ara last: its presence switches the folder on
             reply = requests.get(f"{cls.data}{language}.traineddata", timeout=60)
             reply.raise_for_status()

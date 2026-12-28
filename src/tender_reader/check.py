@@ -10,7 +10,7 @@ SCAN = Path(__file__).with_name("check.pdf")  # an invented tender page, scanned
 WORDS = ("الشروط والمواصفات توريد وتركيب أنظمة التكييف المركزي الإدارة العامة الرياض المنافسة العروض الخميس الموافق الساعة المظاريف "
          "الضمانات المطلوبة المتنافس بنسبة العرض المفعول العقد الكمية الوحدة مضخة مياه لوحة تحكم المستندات السجل التجاري الزكاة "
          "15/03/2027 45,500 18,250").split()
-ENOUGH = 0.8
+ENOUGH = 0.9  # losing whole lines must fail: that costs six words or more
 
 
 def _programs() -> str:

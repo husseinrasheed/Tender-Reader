@@ -38,13 +38,6 @@ jobs:
           grep "HARBOR is ready to search" "$HOME/$DATA/logs/service.log"
           "$HOME/$EXE" search HARBOR "What is the bid bond?" | tee out/search.txt
           grep -q "bid bond" out/search.txt
-      - name: Tests
-        if: success() || failure()
-        run: |
-          "$HOME/$EXE" stop || true
-          export PATH="$HOME/.local/bin:$PATH"
-          uv sync --frozen --managed-python
-          uv run --frozen pytest -q
       - name: Remove it again
         run: |
           echo y | bash "$HOME/.local/lib/TenderReader/uninstall.sh"
@@ -58,3 +51,21 @@ jobs:
         with:
           name: mac
           path: out
+  tests:
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests/test_reader.py, tests --ignore tests/test_reader.py]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install, for its models and Tesseract
+        run: bash mac/install.sh
+      - name: Tests
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv sync --frozen --managed-python
+          uv run --frozen pytest -q ${{ matrix.part }}

@@ -17,7 +17,7 @@ from .normalise import match_query, normalise
 from .paths import data_dir
 from .records import FileResult
 
-VERSION = "2"
+VERSION = "3"  # change it when files must be read again: the index is made anew, the notes stay
 _SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, sha256 TEXT NOT NULL,
