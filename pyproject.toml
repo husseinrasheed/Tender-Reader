@@ -3,6 +3,7 @@ name = "tender-reader"
 version = "0.1.0"
 description = "Prepares tender documents locally so Claude can search them through MCP."
 readme = "README.md"
+license = "MIT"
 requires-python = "==3.12.*"
 dependencies = [
     "docling-slim[format-pdf,format-office,format-email,format-html,models-local,convert-core]==2.159.2",

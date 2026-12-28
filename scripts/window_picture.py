@@ -46,7 +46,7 @@ window = window_module.Window(link, None)
 if len(sys.argv) > 2:
     ttk.Style(window.root).theme_use(sys.argv[2])
 link.news.put({"root": "/Tenders", "paused": False, "stopping": False, "shows": 0, "last": 0, "messages": [], "tenders": [
-    tender("NEPCO", failed=[["locked.pdf", "The file is password-protected."]]),
+    tender("HARBOR", failed=[["locked.pdf", "The file is password-protected."]]),
     tender("محطة ضخ الزرقاء", ready=False, state="reading", file="الشروط الخاصة.pdf", page=3, pages=40, fraction=0.4, left=290.0,
            card="waiting", card_left=400.0),
     tender("خط ناقل إربد 2027", card="writing", card_done=2, card_parts=5, card_left=240.0, card_held=""),

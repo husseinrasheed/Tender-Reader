@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "description": "Search your tenders, prepared on this computer, without reading whole files.",
   "author": { "name": "husseinrasheed" },
+  "license": "MIT",
   "server": {
     "type": "uv",
     "entry_point": "server.py",

@@ -95,18 +95,18 @@ def test_sections_are_found_the_way_results_show_them(tools, make):
 
 
 def test_wrong_names_get_the_closest_and_nothing_else(tools, make):
-    make("NEPCO Substation", {"terms/bid.pdf": ["secret of nepco"]})
+    make("HARBOR Substation", {"terms/bid.pdf": ["secret of harbor"]})
     make("Riyadh Metro", {"b.pdf": ["secret of metro"]})
-    for name in ("NEPCO", "", "*", "NEPCO Substation' OR 1=1"):
+    for name in ("HARBOR", "", "*", "HARBOR Substation' OR 1=1"):
         with pytest.raises(ToolProblem) as error:
             tools.search_tender(name, "secret")
         assert "secret of" not in str(error.value)
-    with pytest.raises(ToolProblem, match="Closest names: NEPCO Substation"):
-        tools.tender_overview("NEPCO")
-    assert "metro" not in tools.search_tender("nepco substation", "secret", 5)
-    assert "secret" in tools.read_section("NEPCO Substation", "bid.pdf", "")
+    with pytest.raises(ToolProblem, match="Closest names: HARBOR Substation"):
+        tools.tender_overview("HARBOR")
+    assert "metro" not in tools.search_tender("harbor substation", "secret", 5)
+    assert "secret" in tools.read_section("HARBOR Substation", "bid.pdf", "")
     with pytest.raises(ToolProblem, match="No single file"):
-        tools.read_section("NEPCO Substation", "b.pdf.exe", "")
+        tools.read_section("HARBOR Substation", "b.pdf.exe", "")
 
 
 def test_only_files_of_the_tender_can_be_shown(tools, make, tmp_path):
@@ -176,31 +176,31 @@ def test_a_tender_being_prepared_says_so(tools, make):
 
 def test_notes_are_kept_and_an_addendum_makes_them_old(tools, tmp_path, monkeypatch):
     monkeypatch.setattr("tender_reader.indexer.token_counter", lambda: words)
-    tender = tmp_path / "NEPCO"
+    tender = tmp_path / "HARBOR"
     tender.mkdir()
     shutil.copy(FIXTURES / "conditions.docx", tender)
     shutil.copy(FIXTURES / "locked.pdf", tender)
     embedder = FakeEmbedder()
     indexer = Indexer(Reader(), embedder)
     indexer.update(tender)
-    tools.save_summary("NEPCO", "Bids are due 15 March.")
-    assert "replacing" in tools.save_summary("NEPCO", "Bids are due on 15 March.")
-    tools.save_requirements("NEPCO", "ISO 9001 (conditions.docx)")
+    tools.save_summary("HARBOR", "Bids are due 15 March.")
+    assert "replacing" in tools.save_summary("HARBOR", "Bids are due on 15 March.")
+    tools.save_requirements("HARBOR", "ISO 9001 (conditions.docx)")
     with pytest.raises(ToolProblem, match="Too long"):
-        tools.save_summary("NEPCO", "word " * 2000)
-    shown = tools.tender_overview("NEPCO")
+        tools.save_summary("HARBOR", "word " * 2000)
+    shown = tools.tender_overview("HARBOR")
     assert "due on 15 March" in shown and "out of date" not in shown and "Not read: locked.pdf" in shown
-    assert "ISO 9001" in tools.read_section("NEPCO", "saved requirements", "")
+    assert "ISO 9001" in tools.read_section("HARBOR", "saved requirements", "")
 
     shutil.copy(FIXTURES / "addendum.eml", tender)
     (tender / "conditions.docx").rename(tender / "terms.docx")  # a new name is not a change
     indexer.update(tender)
-    line = next(x for x in tools.tender_overview("NEPCO").split("\n") if "since the summary" in x)
+    line = next(x for x in tools.tender_overview("HARBOR").split("\n") if "since the summary" in x)
     assert "addendum.eml" in line and "terms.docx" not in line
 
     embedder.name = "another model"  # the index is rebuilt, Claude's work stays
     indexer.update(tender)
-    assert "due on 15 March" in tools.tender_overview("NEPCO")
+    assert "due on 15 March" in tools.tender_overview("HARBOR")
 
 
 def picture(answer):

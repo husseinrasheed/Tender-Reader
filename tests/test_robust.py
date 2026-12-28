@@ -55,8 +55,8 @@ def crash_on(world, monkeypatch, name):
 
 def test_a_file_that_crashes_the_reader_is_given_up(world, monkeypatch):
     set_meta = TenderStore.set_meta
-    world.put("NEPCO/bad.pdf", "boom")
-    world.put("NEPCO/good.txt", "The bid bond is 2%")
+    world.put("HARBOR/bad.pdf", "boom")
+    world.put("HARBOR/good.txt", "The bid bond is 2%")
     crashes = crash_on(world, monkeypatch, "bad.pdf")
     for _ in range(2):
         with pytest.raises(Crash):
@@ -66,10 +66,10 @@ def test_a_file_that_crashes_the_reader_is_given_up(world, monkeypatch):
     world.settle()
     assert len(crashes) == 2
     assert world.watcher.status()["tenders"][0]["failed"] == [("bad.pdf", DEADLY)]
-    assert "bid bond" in world.tools.search_tender("NEPCO", "bond")
+    assert "bid bond" in world.tools.search_tender("HARBOR", "bond")
     world.wait(300)
     assert len(crashes) == 2
-    world.watcher.retry("NEPCO")  # the user may insist
+    world.watcher.retry("HARBOR")  # the user may insist
     with pytest.raises(Crash):
         world.watcher.tick()
     assert len(crashes) == 3
@@ -77,7 +77,7 @@ def test_a_file_that_crashes_the_reader_is_given_up(world, monkeypatch):
 
 def test_one_crash_can_be_a_power_cut(world, monkeypatch):
     set_meta, read = TenderStore.set_meta, world.reader.read
-    world.put("NEPCO/a.txt", "The bid bond is 2%")
+    world.put("HARBOR/a.txt", "The bid bond is 2%")
     crash_on(world, monkeypatch, "a.txt")
     with pytest.raises(Crash):
         world.settle()
@@ -89,7 +89,7 @@ def test_one_crash_can_be_a_power_cut(world, monkeypatch):
 
 
 def test_a_damaged_index_is_made_again(world, tmp_path):
-    world.put("NEPCO/a.txt", "The bid bond is 2% " * 400)
+    world.put("HARBOR/a.txt", "The bid bond is 2% " * 400)
     world.settle()
     [index] = (tmp_path / "index").glob("*.db")
     db = sqlite3.connect(index)
@@ -99,18 +99,18 @@ def test_a_damaged_index_is_made_again(world, tmp_path):
     for page in range(3 * 4096, len(data), 4096):
         data[page : page + 200] = b"\xff" * 200
     index.write_bytes(data)
-    world.put("NEPCO/b.txt", "An addendum")
+    world.put("HARBOR/b.txt", "An addendum")
     world.settle()
     world.wait(RETRY_FIRST * 4)
-    assert "bid bond" in world.tools.search_tender("NEPCO", "bond")
-    assert "addendum" in world.tools.search_tender("NEPCO", "addendum")
+    assert "bid bond" in world.tools.search_tender("HARBOR", "bond")
+    assert "addendum" in world.tools.search_tender("HARBOR", "addendum")
 
 
 @pytest.mark.parametrize(("error", "words_"), [
     (OSError(errno.ENOSPC, "No space left"), "The disk is full"), (MemoryError(), "not enough free memory"), (RuntimeError("?"), "will try again"),
 ])
 def test_the_reason_is_one_the_user_can_act_on(world, monkeypatch, error, words_):
-    world.put("NEPCO/a.txt", "text")
+    world.put("HARBOR/a.txt", "text")
     real = TenderStore.save
 
     def save(*_):
@@ -121,7 +121,7 @@ def test_the_reason_is_one_the_user_can_act_on(world, monkeypatch, error, words_
     assert words_ in world.said[0]
     monkeypatch.setattr(TenderStore, "save", real)
     world.wait(RETRY_FIRST + 10)
-    assert world.said[1:] == ["NEPCO is ready to search. You can start asking."]
+    assert world.said[1:] == ["HARBOR is ready to search. You can start asking."]
 
 
 def test_a_lock_is_held_once_and_freed_by_a_crash(tmp_path, monkeypatch):

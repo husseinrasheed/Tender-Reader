@@ -28,7 +28,7 @@ class Clock:
 
 
 def tender(**changes):
-    return {"name": "NEPCO", "ready": False, "failed": [], "state": "reading", "card": "off", "file": "a.pdf", "page": 3,
+    return {"name": "HARBOR", "ready": False, "failed": [], "state": "reading", "card": "off", "file": "a.pdf", "page": 3,
             "pages": 40, "fraction": 0.5, "left": 200.0} | changes
 
 
@@ -222,9 +222,9 @@ def test_window(service, screen):
     watcher, control, _ = service
     window, tray, _ = screen
     assert wait(lambda: len(window._cards) == 2, every=window.root.update)
-    control.message("NEPCO is ready to search. You can start asking.")
+    control.message("HARBOR is ready to search. You can start asking.")
     assert wait(lambda: tray.said, every=window.root.update)
-    assert tray.said == ["NEPCO is ready to search. You can start asking."]
+    assert tray.said == ["HARBOR is ready to search. You can start asking."]
     window._cards["محطة ضخ الزرقاء"]._retry.invoke()
     assert wait(lambda: watcher.asked == ["محطة ضخ الزرقاء"], every=window.root.update)
     window._pause.invoke()

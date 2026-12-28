@@ -101,14 +101,14 @@ def test_hits_carry_page_and_scan_flag():
 
 
 def test_closest_names():
-    names = ["NEPCO Substation", "Riyadh Metro", "مستشفى الرياض"]
-    assert closest("nepco", names)[0] == "NEPCO Substation"
+    names = ["HARBOR Substation", "Riyadh Metro", "مستشفى الرياض"]
+    assert closest("harbor", names)[0] == "HARBOR Substation"
     assert closest("Riyad Metro", names)[0] == "Riyadh Metro"
     assert closest("مستشفي الرياض", names)[0] == "مستشفى الرياض"
 
 
 def test_only_changes_are_processed(indexer, tmp_path):
-    tender = tmp_path / "Tenders" / "NEPCO"
+    tender = tmp_path / "Tenders" / "HARBOR"
     (tender / "sub").mkdir(parents=True)
     shutil.copy(FIXTURES / "conditions.docx", tender)
     shutil.copy(FIXTURES / "prices.xlsx", tender / "sub")
@@ -133,7 +133,7 @@ def test_only_changes_are_processed(indexer, tmp_path):
     assert indexer.reader.seen == ["addendum.eml"]
     assert (changes.moved, changes.removed) == (["terms.docx"], ["locked.pdf"])
 
-    store = TenderStore.open("NEPCO")
+    store = TenderStore.open("HARBOR")
     assert {h.file for h in search(store, "deadline submission", FakeEmbedder(), None, 5)} >= {"terms.docx", "addendum.eml"}
     assert store.hits(store.by_words("terms.docx", 5))[0].file == "terms.docx"
     price = store.hits(store.by_words("P-117", 1))[0]
@@ -144,9 +144,9 @@ def test_only_changes_are_processed(indexer, tmp_path):
     assert not [h for h in store.hits(store.by_words("addendum", 5)) if h.file == "addendum.eml"]
     chunks, rows = (store.db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("chunks", "words"))
     assert chunks == rows
-    store.rename("NEPCO 2")
-    assert TenderStore.open("NEPCO") is None
-    assert search(store, "deadline", FakeEmbedder(), None, 1)[0].tender == "NEPCO 2"
+    store.rename("HARBOR 2")
+    assert TenderStore.open("HARBOR") is None
+    assert search(store, "deadline", FakeEmbedder(), None, 1)[0].tender == "HARBOR 2"
     store.close()
 
 

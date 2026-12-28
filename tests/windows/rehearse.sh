@@ -15,11 +15,11 @@ while [ \$# -gt 0 ]; do [ "\$1" = --directory ] && D=\$2; shift; done
 [ -n "\${D:-}" ] && { cd "\$D/.venv"; ln -sfn bin Scripts; for n in python tender-reader tender-reader-window; do [ -e bin/\$n ] && ln -sf \$n bin/\$n.exe; done; }; exit 0
 X
 chmod +x "$W/uv"
-(cd "$REPO" && cp -r install.ps1 uninstall.ps1 pyproject.toml uv.lock README.md src scripts connector "$W/source/"); rm -rf "$W/source/connector/.venv"
+(cd "$REPO" && cp -r install.ps1 uninstall.ps1 pyproject.toml uv.lock README.md LICENSE src scripts connector "$W/source/"); rm -rf "$W/source/connector/.venv"
 sed -i "s#\[Environment\]::GetFolderPath('Programs')#\$env:PUBLIC#" "$W"/source/*install.ps1
 sed -i 's#^    Add-ToPath \$bin#    Note "PATH $bin"#' "$W/source/install.ps1"  # needs the registry
 run() { local home=$1; shift; PATH="$W/bin:$W/tools" HOME="$HOME" "$PWSH" -NoProfile -File "$REPO/tests/windows/fake_windows.ps1" "$home" "$@"; }
-mkdir -p "$W/tools"; H="$W/My User"; mkdir -p "$H/Desktop/Tenders/NEPCO"; echo mine > "$H/Desktop/Tenders/NEPCO/a.txt"
+mkdir -p "$W/tools"; H="$W/My User"; mkdir -p "$H/Desktop/Tenders/HARBOR"; echo mine > "$H/Desktop/Tenders/HARBOR/a.txt"
 L="$H/AppData/Local"; D="$L/TenderReader"; A="$L/Programs/TenderReader"
 
 echo "== a changed download"; ln -sf "$W/uv" "$W/tools/uv"
@@ -42,6 +42,7 @@ ok "small model on 8 GB" 'grep -q "OLLAMA pull qwen3.5:2b" "$H/log.txt" && grep 
 ok "shortcut" 'grep -q "tender-reader-window.exe\"" "$H/Public/Tender Reader.lnk"'
 ok "start with Windows is set once" 'grep -q "\"login\": *true" "$A/installed.json"'
 ok "guide is there" '[ -s "$A/app/src/tender_reader/guide.pdf" ]'
+ok "licence is there" '[ -s "$A/app/LICENSE" ]'
 ok "extension for Claude Desktop" '[ -s "$A/app/dist/tender-reader.mcpb" ]'
 ok "no temporary files left" '! ls -d /tmp/TenderReader-* >/dev/null 2>&1'
 
@@ -63,5 +64,5 @@ ok "index and settings are kept" '[ -e "$D/index/keep.db" ] && [ -e "$D/settings
 echo "== uninstall, delete everything"
 run "$H" "$W/source/uninstall.ps1" x -More DeleteIndex > "$W/fourth.txt" 2>&1; code=$?
 ok "nothing is left" '[ $code = 0 ] && [ ! -e "$D" ]'
-ok "tender files were never touched" '[ "$(cat "$H/Desktop/Tenders/NEPCO/a.txt")" = mine ]'
+ok "tender files were never touched" '[ "$(cat "$H/Desktop/Tenders/HARBOR/a.txt")" = mine ]'
 exit $bad

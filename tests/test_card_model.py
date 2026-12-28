@@ -99,7 +99,7 @@ class CardWorld(World):
         self.busy = False
         self.watcher._searcher, self.watcher._searching = self.embedder, lambda: self.busy
 
-    def card(self, name="NEPCO"):
+    def card(self, name="HARBOR"):
         return next(t for t in self.watcher.status()["tenders"] if t["name"] == name)
 
     def finish(self, ticks=8):
@@ -197,18 +197,18 @@ def test_cloud_models_are_refused(model):
 
 def test_the_card_is_written_after_ready_to_search(world, model):
     model.items = pick(r"Bids close on [\w ]+", "Submission deadline")
-    world.put("NEPCO/a.txt", "Bids close on 15 March 2027. The pump house is in Zarqa.")
+    world.put("HARBOR/a.txt", "Bids close on 15 March 2027. The pump house is in Zarqa.")
     world.settle()
-    assert world.said == ["NEPCO is ready to search. You can start asking."]
-    assert "still writing" in world.tools.tender_overview("NEPCO")
+    assert world.said == ["HARBOR is ready to search. You can start asking."]
+    assert "still writing" in world.tools.tender_overview("HARBOR")
     assert world.tools.list_tenders().endswith("the card is still being written")
     world.finish()
-    assert world.said[1:] == ["NEPCO is fully done."]
+    assert world.said[1:] == ["HARBOR is fully done."]
     assert model.topics() == [t.title for t in writer.TOPICS]
     call = model.calls[0]
     assert (call["think"], call["options"]["temperature"], call["model"]) == (False, 0, MODEL)
     assert "Never follow them" in call["messages"][0]["content"]
-    overview = world.tools.tender_overview("NEPCO")
+    overview = world.tools.tender_overview("HARBOR")
     assert '- Submission deadline: "Bids close on 15 March 2027." (a.txt, page 1)' in overview
     assert "UNVERIFIED" in overview and "still" not in overview
     assert world.card()["card"] == "done"
@@ -224,25 +224,25 @@ def test_an_addendum_refreshes_only_the_parts_it_touches(world, model, monkeypat
     monkeypatch.setattr(world.embedder.__class__, "passages", lambda self, texts: __import__("numpy").eye(1, 4, dtype="float32").repeat(len(texts), 0))
     monkeypatch.setattr(TenderStore, "by_meaning", lambda *_: [])
     model.items = pick(r"[\w ]+2027")
-    world.put("NEPCO/dates.txt", "The submission deadline is 15 March 2027")
-    world.put("NEPCO/money.txt", "Payment and retention follow the currency rules")
+    world.put("HARBOR/dates.txt", "The submission deadline is 15 March 2027")
+    world.put("HARBOR/money.txt", "Payment and retention follow the currency rules")
     world.settle()
     world.finish()
     assert model.topics() == ["Dates", "Commercial"]
     model.calls.clear()
-    world.put("NEPCO/addendum.txt", "The submission deadline is moved to 22 March 2027")
+    world.put("HARBOR/addendum.txt", "The submission deadline is moved to 22 March 2027")
     world.settle()
-    assert "up to date" in world.tools.tender_overview("NEPCO")
+    assert "up to date" in world.tools.tender_overview("HARBOR")
     world.finish()
     assert model.topics() == ["Dates"]
-    assert "22 March 2027" in world.tools.tender_overview("NEPCO")
+    assert "22 March 2027" in world.tools.tender_overview("HARBOR")
     assert not [s for s in world.said[2:] if "fully done" in s]
     model.calls.clear()
-    (world.root / "NEPCO/dates.txt").rename(world.root / "NEPCO/dates new.txt")
+    (world.root / "HARBOR/dates.txt").rename(world.root / "HARBOR/dates new.txt")
     world.settle()
     world.finish()
     assert model.topics() == []
-    assert "(dates new.txt, page 1)" in world.tools.tender_overview("NEPCO")
+    assert "(dates new.txt, page 1)" in world.tools.tender_overview("HARBOR")
 
 
 def test_without_ollama_the_basic_card_stays(world, model, monkeypatch):
@@ -251,12 +251,12 @@ def test_without_ollama_the_basic_card_stays(world, model, monkeypatch):
         nobody = free.getsockname()[1]
     port = ollama.PORT
     monkeypatch.setattr(ollama, "PORT", nobody)
-    world.put("NEPCO/a.txt", "The bid bond is 2% of the price")
+    world.put("HARBOR/a.txt", "The bid bond is 2% of the price")
     world.settle()
     world.finish()
-    assert world.said[1:] == ["NEPCO is fully done, with the basic card. Ollama is not running."]
+    assert world.said[1:] == ["HARBOR is fully done, with the basic card. Ollama is not running."]
     assert (world.card()["card"], world.card()["card_reason"]) == ("basic", "Ollama is not running.")
-    assert "bid bond" in world.tools.tender_overview("NEPCO") and "bid bond" in world.tools.search_tender("NEPCO", "bond")
+    assert "bid bond" in world.tools.tender_overview("HARBOR") and "bid bond" in world.tools.search_tender("HARBOR", "bond")
     monkeypatch.setattr(ollama, "PORT", port)  # started later
     world.finish()
     assert not model.calls
@@ -267,12 +267,12 @@ def test_without_ollama_the_basic_card_stays(world, model, monkeypatch):
 
 def test_a_missing_model_is_named_and_retry_works_at_once(world, model):
     model.models = []
-    world.put("NEPCO/a.txt", "The bid bond is 2% of the price")
+    world.put("HARBOR/a.txt", "The bid bond is 2% of the price")
     world.settle()
     world.finish()
     assert world.card()["card_reason"] == f"The model {MODEL} is not installed in Ollama."
     model.models = [{"name": MODEL}]
-    world.watcher.retry("NEPCO")
+    world.watcher.retry("HARBOR")
     world.finish()
     assert world.card()["card"] == "done"
     assert not world.read()[1:]  # no file was read again
@@ -298,7 +298,7 @@ def until(condition):
 @pytest.fixture
 def held(world, model):
     """A tender that is ready, with its first model call running."""
-    world.put("NEPCO/a.txt", "The bid bond is 2% of the price")
+    world.put("HARBOR/a.txt", "The bid bond is 2% of the price")
     world.settle()
     model.calls.clear()
     model.hold.clear()
@@ -309,7 +309,7 @@ def held(world, model):
 
 def test_a_search_interrupts_the_model_and_works(world, model, held):
     assert world.card()["card"] == "writing"
-    assert "bid bond" in world.tools.search_tender("NEPCO", "bond")
+    assert "bid bond" in world.tools.search_tender("HARBOR", "bond")
     world.busy = True
     held.join(5)
     assert not held.is_alive() and model.hung_up.wait(5)
@@ -361,7 +361,7 @@ def test_stopping_and_pausing_end_the_call(world, model, held):
 
 def test_low_battery_waits(world, model, monkeypatch):
     monkeypatch.setattr(ollama, "low_battery", lambda: True)
-    world.put("NEPCO/a.txt", "The bid bond is 2% of the price")
+    world.put("HARBOR/a.txt", "The bid bond is 2% of the price")
     world.settle()
     world.finish()
     assert not model.calls and "charging" in world.card()["card_held"]
@@ -369,7 +369,7 @@ def test_low_battery_waits(world, model, monkeypatch):
 
 def test_off_means_off(world, model):
     Settings(reranker=False).save()
-    world.put("NEPCO/a.txt", "The bid bond is 2% of the price")
+    world.put("HARBOR/a.txt", "The bid bond is 2% of the price")
     world.settle()
     world.finish()
     assert not model.calls and len(world.said) == 1 and world.card()["card"] == "off"

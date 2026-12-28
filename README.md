@@ -1,146 +1,108 @@
 # Tender Reader
 
-Prepares tender documents on your own laptop so Claude can search them without
-reading whole files. For how to use it, see the one-page
-[user guide in English and Arabic](src/tender_reader/guide.pdf).
+Ask Claude about long tender documents without uploading them whole.
 
-## Install on Windows
+Tender Reader is a free Windows app. It reads your tender files on your own
+laptop, scans included, in Arabic and English. Claude then looks up only the
+passages it needs, and every result shows its file and page.
 
-Download this repository as a zip file and extract all of it. Then open a
-terminal in the extracted folder and run:
+![The window, with invented tenders](docs/window.png)
 
-```
-powershell -ExecutionPolicy Bypass -File install.ps1
-```
+[بالعربية](#بالعربية) · [User guide, one page, English and Arabic](src/tender_reader/guide.pdf) · [For developers](docs/developers.md)
 
-It needs 6 GB of free space and no administrator rights. It installs uv, Python,
-Tesseract and the models for your user only, adds "Tender Reader" to the Start
-menu, and ends with a test on a scanned Arabic page. Ollama is optional, and it
-asks first. Run it again to update or repair.
+> **Early version.** It has been used on very few computers so far. Always check
+> important numbers, dates and prices on the page itself.
 
-At the end it shows how to connect Claude. To remove everything again:
+## What it does
+
+- Watches a `Tenders` folder on your Desktop. Each folder in it is one tender.
+- Reads PDF, Word, Excel, PowerPoint, images and emails. Scanned pages are read with OCR.
+- Lets Claude search one tender, read a section, or look at a single page.
+- Notices addenda. Only new or changed files are read again.
+- Never changes your files.
+
+## Does it save Claude usage?
+
+It should, most of all with specific questions. This is an estimate for one
+scanned tender of 36 pages, calculated and not read from Claude's own usage figures:
+
+| | Tokens, about |
+|---|---|
+| Attaching the whole PDF | up to 56,000 |
+| A broad overview with Tender Reader | 26,000 |
+| One specific question in a new chat | 3,700 |
+
+Your numbers will differ. Scans need the most, because Claude looks at the page
+to check numbers.
+
+## Install
+
+You need Windows 11, 6 GB of free space, and Claude Desktop or Claude Code.
+Administrator rights are normally not needed.
+
+1. [Download the zip](https://github.com/husseinrasheed/tender-reader/archive/refs/heads/main.zip) and extract all of it.
+2. Open the extracted folder, right-click an empty area and choose **Open in Terminal**.
+3. Run this. It downloads about 1.3 GB of models and more for the programs, so it takes a while:
+
+   ```
+   powershell -ExecutionPolicy Bypass -File install.ps1
+   ```
+
+4. At the end it shows how to connect Claude Desktop or Claude Code.
+
+The installer is not signed, so Windows or your company may warn about it or
+block it. It asks whether you also want Ollama, which is optional: a small local
+model that writes a better first summary. You can answer no.
+
+Run the installer again to update or repair. To remove everything:
 
 ```
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\TenderReader\uninstall.ps1"
 ```
 
-The rest of this page is for working on the code.
+## Use it
 
-## Try the reader
+1. Copy a tender's folder into `Tenders` on your Desktop.
+2. Wait for "HARBOR is ready to search".
+3. Ask Claude, and name the tender: "Use Tender Reader. What must we hand in for HARBOR, and when?"
 
-Needs [uv](https://docs.astral.sh/uv/) and Tesseract. The Arabic and English
-data for Tesseract come with `download-models`.
+## Your documents
 
-```
-uv sync
-uv run tender-reader download-models      # once, about 1.3 GB, needs internet
-uv run tender-reader read samples --show  # put your files in .\samples first
-```
+- The app itself sends your documents nowhere. It uses the internet only for installing.
+- **What Claude looks up does go to Claude.** The passages and pages it asks for
+  become part of your chat, like text you paste.
+- The index in `%LOCALAPPDATA%\TenderReader` holds the text of your tenders and
+  is not encrypted. Protect it like the documents.
 
-`--out FOLDER` saves the full result as JSON. The reader never writes to the
-files it reads, and it does not use the network.
+## Known limits
 
-## Try the search
+- Scans can be misread, and "5%" can become "905". Claude is told to check the
+  page, but you should too.
+- The window is in English only.
+- It searches one tender at a time, on purpose, so that tenders are never mixed up.
 
-Each tender is one folder. Its index is kept in `%LOCALAPPDATA%\TenderReader`.
+Something does not work? [Open an issue](https://github.com/husseinrasheed/tender-reader/issues)
+with the error text. Issues are public, so do not attach tenders, and remove
+tender names from logs first.
 
-```
-uv run tender-reader index "C:\path\to\NEPCO"                       # again later: only changes
-uv run tender-reader search NEPCO "What is the bid bond?" --compare   # reranker off and on
-uv run tender-reader reranker off                                    # the setting, on by default
-```
+## بالعربية
 
-## The window
+<div dir="rtl">
 
-```
-uv run tender-reader-window
-```
+برنامج مجاني لويندوز 11 يجهّز ملفات العطاءات على جهازك، بما فيها الصفحات الممسوحة ضوئياً، بالعربية والإنجليزية. بعدها يبحث Claude عن المقاطع التي يحتاجها فقط بدلاً من قراءة الملف كاملاً، ويظهر مع كل نتيجة اسم الملف ورقم الصفحة.
 
-This is what the Start menu entry opens. It starts the service in the background
-and shows each tender with its progress, the files that could not be read, and
-buttons to open the folder, try failed files again, or pause. Closing it keeps
-Tender Reader running next to the clock; right-click that icon to quit.
-At the bottom are the user guide, the logs and "Start with Windows".
-Remaining times come only from speeds measured on this computer. Until there are
-any, it says "Estimating...". On Linux there is no tray icon.
+1. نزّل الملف المضغوط من [هنا](https://github.com/husseinrasheed/tender-reader/archive/refs/heads/main.zip) وفك ضغطه.
+2. افتح المجلد، واضغط بالزر الأيمن على مساحة فارغة، واختر <bdi>Open in Terminal</bdi>، ثم شغّل الأمر المذكور أعلاه.
+3. انسخ مجلد العطاء إلى مجلد <bdi>Tenders</bdi> على سطح المكتب، وانتظر رسالة <bdi>"ready to search"</bdi>.
+4. اسأل Claude واذكر اسم العطاء.
 
-## The summary card
+البرنامج لا يغيّر ملفاتك ولا يرسلها بنفسه إلى أي مكان، لكن المقاطع والصفحات التي يطلبها Claude تصبح جزءاً من محادثتك معه. هذه نسخة أولية، فتحقق دائماً من الأرقام والتواريخ والأسعار المهمة في الصفحة نفسها.
 
-Every tender gets a card made by simple rules. With [Ollama](https://ollama.com)
-installed, a small model on the laptop adds scope, dates, submission, technical
-and commercial points in the background, after the tender is ready to search.
+[دليل الاستخدام](src/tender_reader/guide.pdf)
 
-```
-uv run tender-reader card-model qwen3.5:4b    # or qwen3.5:2b with 8 GB of memory
-uv run tender-reader card-model off
-```
+</div>
 
-The model only points to text. Each quote is looked up on its page, and an item
-whose quote is not there is dropped. The card is still marked "unverified".
-New files, searches, the Pause button and a low battery interrupt the model. A search
-does so only once for each part, so that a long chat cannot keep a card from finishing.
-Models that run on Ollama's servers are refused. Without Ollama, or after 20
-minutes, the card made by rules stays.
+## Licence
 
-## When something goes wrong
-
-- The logs are in `%LOCALAPPDATA%\TenderReader\logs`, at most 3 MB each. They
-  hold names of tenders and files, never questions or document text.
-- If the background service crashes, the window starts it again. After three
-  crashes in an hour it asks the user.
-- A file that crashed the reader twice is marked as failed, so the rest of the
-  tender goes on.
-- A damaged index is set aside and made again. Damaged settings go back to the
-  usual ones.
-- `tender-reader check` tests the installation.
-
-## Run it
-
-```
-uv run tender-reader service
-```
-
-The service without a window. Keep the terminal open. It answers only this computer, and it watches
-`Tenders` on your Desktop. Put each tender in a folder of its own there. Work
-starts 30 seconds after the last change. Files you add, change, rename or delete
-later are followed too.
-
-A deleted tender disappears from Claude at once. Its index and saved summary are
-kept for 30 days, in case the folder comes back.
-
-```
-uv run tender-reader folder                      # show the watched folder
-uv run tender-reader folder "D:\Work\Tenders"    # watch another one
-uv run tender-reader folder --desktop            # back to the Desktop
-```
-
-## Connect Claude
-
-**Claude Desktop:** make the extension, then open the file it names (or drag it
-into Settings > Extensions). The first start downloads its small Python package.
-
-```
-uv run python scripts/pack_connector.py
-```
-
-**Claude Code:** run this once, with the real path to this folder.
-
-```
-claude mcp add --scope user tender-reader -- uv run --directory "C:\path\to\Tender-Reader\connector" --frozen server.py
-```
-
-Then ask: "Give me an overview of the NEPCO tender." What the tools return goes
-to Claude as part of your conversation. The files themselves stay on your laptop.
-
-## For developers
-
-```
-uv run pytest
-uv run python scripts/make_fixtures.py    # rebuild the invented test files (Linux)
-uv run python scripts/compare_rerankers.py  # measure search quality
-uv run python scripts/measure_card.py qwen3.5:4b  # measure the local model's card
-uv run python scripts/window_picture.py window.png  # a picture of the window (Linux)
-uv run python scripts/time_tenders.py scan 50 qwen3.5:4b  # time both stages (Linux)
-scripts/make_guide.sh  # the guide, from docs/guide.html (Linux)
-tests/windows/rehearse.sh PWSH EMPTY_FOLDER  # the installer, with Windows faked (Linux)
-```
+[MIT](LICENSE). The programs and models it downloads have their own licences.
+An independent project, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.

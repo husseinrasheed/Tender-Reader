@@ -84,19 +84,19 @@ def world(tmp_path, monkeypatch):
 
 
 def test_a_tender_waits_until_it_is_still(world):
-    world.put("NEPCO/a.txt", "bond one")
+    world.put("HARBOR/a.txt", "bond one")
     world.watcher.tick()
     world.wait(20)
-    world.put("NEPCO/deep/er/b.txt", "bond two")  # still copying
+    world.put("HARBOR/deep/er/b.txt", "bond two")  # still copying
     world.wait(25)
     assert not world.read()
-    assert "NEPCO: being prepared" in world.tools.list_tenders()
+    assert "HARBOR: being prepared" in world.tools.list_tenders()
     with pytest.raises(ToolProblem, match="not prepared yet"):
-        world.tools.search_tender("NEPCO", "bond")
+        world.tools.search_tender("HARBOR", "bond")
     world.wait(10)
     assert world.read() == ["a.txt", "deep/er/b.txt"]
-    assert world.said == ["NEPCO is ready to search. You can start asking."]
-    assert "NEPCO: ready to search" in world.tools.list_tenders()
+    assert world.said == ["HARBOR is ready to search. You can start asking."]
+    assert "HARBOR: ready to search" in world.tools.list_tenders()
     world.wait(300)
     world.restart()
     world.settle()

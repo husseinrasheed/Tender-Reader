@@ -147,7 +147,7 @@ function Install-App($Uv) {
             Get-ChildItem $new -Force | Where-Object { $_.Name -notin '.venv', '__pycache__' } | Copy-Item -Destination $old -Recurse -Force
         }
     }
-    foreach ($name in 'pyproject.toml', 'uv.lock', 'README.md') { Copy-Item (Join-Path $Source $name) $App -Force }
+    foreach ($name in 'pyproject.toml', 'uv.lock', 'README.md', 'LICENSE') { Copy-Item (Join-Path $Source $name) $App -Force }
     Copy-Item (Join-Path $Source 'uninstall.ps1') $Root -Force
     # uv brings its own Python 3.12, so nothing depends on one the user may remove.
     $common = @('sync', '--frozen', '--no-dev', '--managed-python')
